@@ -435,7 +435,7 @@ INSERT INTO `settings` (`title`, `value`) VALUES
 ('MAIL_DRIVER', 'php'),
 ('GIFT_WRAP_ENABLED', '0'),
 ('GIFT_WRAP_FEE', '0'),
-('FS_VERSION', '3.2.0');
+('FS_VERSION', '3.2.0'),
 ('THEME_OPTIONS_default', '{\"font\":\"poppins\",\"container_width\":\"1320\",\"style\":\"style4\",\"home_slider\":\"on\",\"announcement\":\"\",\"show_featured\":\"1\",\"show_categories\":\"1\",\"show_products\":\"1\",\"show_deals\":\"1\",\"title_featured\":\"Yeni Sezon\",\"title_categories\":\"Kategoriler\",\"title_products\":\"Öne Çıkan Ürünler\",\"title_deals\":\"Fırsatlar\",\"feature1_image\":\"\",\"feature1_title\":\"\",\"feature1_link\":\"\",\"feature2_image\":\"\",\"feature2_title\":\"\",\"feature2_link\":\"\",\"feature3_image\":\"\",\"feature3_title\":\"\",\"feature3_link\":\"\"}');
 
 INSERT INTO `cms_pages` (`id_cms`, `slug`, `active`, `show_footer`, `noindex`, `position`, `date_add`, `date_upd`) VALUES
