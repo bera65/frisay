@@ -414,6 +414,14 @@
 				'product' => $form,
 				'is_new' => $isNew,
 			]),
+			'admin_product_tab' => Module::renderDisplayHook('admin_product_tab', [
+				'id_product' => $id,
+				'is_new' => $isNew,
+			]),
+			'admin_product_pane' => Module::renderDisplayHook('admin_product_pane', [
+				'id_product' => $id,
+				'is_new' => $isNew,
+			]),
 		],
 		'shopCurrencyLabel' => Currency::label(),
 		'taxOptions' => Tax::getProductOptions((float) ($form['vat'] ?? Tax::getDefaultRate())),

@@ -29,6 +29,7 @@
 	var refreshBtn = modalEl.querySelector('[data-ml-refresh]');
 	var upBtn = modalEl.querySelector('[data-ml-up]');
 	var confirmBtn = modalEl.querySelector('[data-ml-confirm]');
+	var attachBtn = modalEl.querySelector('[data-ml-attach]');
 	var statusModalEl = modalEl.querySelector('[data-ml-status]');
 	var confirmLabelDefault = confirmBtn ? (confirmBtn.textContent || 'Seç') : 'Seç';
 
@@ -38,7 +39,35 @@
 	var canUpload = false;
 	var canMkdir = false;
 	var busy = false;
-	var options = { multi: true, onSelect: null };
+	var options = { multi: true, onSelect: null, mode: 'image' };
+
+	function productOwnsModal() {
+		return modalEl && modalEl.dataset.mlOwner === 'product';
+	}
+
+	function markPickerOwner() {
+		if (modalEl) {
+			modalEl.dataset.mlOwner = 'picker';
+		}
+	}
+
+	function isImageFileName(name) {
+		return /\.(jpe?g|png|gif|webp)$/i.test(String(name || ''));
+	}
+
+	function fileExtLabel(name) {
+		var m = String(name || '').match(/\.([a-z0-9]+)$/i);
+		return m ? m[1].toUpperCase() : 'FILE';
+	}
+
+	function setFooterMode(pickerActive) {
+		if (attachBtn) {
+			attachBtn.classList.toggle('d-none', !!pickerActive);
+		}
+		if (confirmBtn) {
+			confirmBtn.classList.toggle('d-none', !pickerActive);
+		}
+	}
 
 	function setModalStatus(message, type) {
 		if (!statusModalEl) {
@@ -85,11 +114,12 @@
 	function updateMeta() {
 		var count = selectedPaths().length;
 		if (metaEl) {
+			var noun = options.mode === 'documents' ? 'dosya' : 'görsel';
 			metaEl.textContent = count
-				? count + ' görsel seçildi'
-				: 'Görsel seçin veya yeni yükleyin';
+				? count + ' ' + noun + ' seçildi'
+				: (options.mode === 'documents' ? 'Dosya seçin veya yeni yükleyin' : 'Görsel seçin veya yeni yükleyin');
 		}
-		if (confirmBtn) {
+		if (confirmBtn && !confirmBtn.classList.contains('d-none')) {
 			confirmBtn.disabled = count === 0 || busy;
 			confirmBtn.textContent = options.confirmLabel || confirmLabelDefault;
 		}
@@ -148,7 +178,7 @@
 		var items = filteredItems();
 		var upCard = renderUpCard();
 		if (!items.length) {
-			gridEl.innerHTML = upCard + '<div class="ml-empty">Bu klasörde görsel yok.</div>';
+			gridEl.innerHTML = upCard + '<div class="ml-empty">Bu klasörde dosya yok.</div>';
 			updateMeta();
 			return;
 		}
@@ -164,11 +194,19 @@
 				return;
 			}
 
+			var isImage = item.is_image || isImageFileName(item.name);
+			var selectable = isImage || options.mode === 'documents';
 			var isSel = !!selected[item.path];
+			var thumbHtml;
+			if (isImage) {
+				thumbHtml = '<div class="ml-thumb"><img src="' + escapeHtml(item.url) + '" alt="" loading="lazy"></div>';
+			} else {
+				thumbHtml = '<div class="ml-thumb ml-thumb--file"><span>' + escapeHtml(fileExtLabel(item.name)) + '</span></div>';
+			}
 			html += ''
-				+ '<div class="ml-item' + (isSel ? ' is-selected' : '') + '" data-type="file" data-path="' + escapeHtml(item.path) + '" data-url="' + escapeHtml(item.url || '') + '">'
-				+ '<span class="ml-check"></span>'
-				+ '<div class="ml-thumb"><img src="' + escapeHtml(item.url) + '" alt="" loading="lazy"></div>'
+				+ '<div class="ml-item' + (isSel ? ' is-selected' : '') + (selectable ? '' : ' is-unselectable') + '" data-type="file" data-path="' + escapeHtml(item.path) + '" data-url="' + escapeHtml(item.url || '') + '">'
+				+ (selectable ? '<span class="ml-check"></span>' : '')
+				+ thumbHtml
 				+ '<span class="ml-name" title="' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + '</span>'
 				+ '</div>';
 		});
@@ -227,6 +265,9 @@
 	}
 
 	function loadPath(path) {
+		if (productOwnsModal()) {
+			return;
+		}
 		if (busy) {
 			return;
 		}
@@ -251,7 +292,7 @@
 				canMkdir = !!data.can_mkdir;
 				renderCrumbs(data.breadcrumbs || []);
 				renderGrid();
-				setModalStatus(canUpload ? 'Bu klasöre yükleme yapılabilir.' : 'Görüntüleme modu — yükleme için media klasörüne gidin.', 'info');
+				setModalStatus(canUpload ? 'Bu klasöre yükleme yapılabilir.' : 'Yükleme için media veya document klasörünü kullanın.', 'info');
 			})
 			.catch(function (err) {
 				setModalStatus((err && err.message) || 'Bağlantı hatası', 'error');
@@ -292,12 +333,15 @@
 			multi: opts.multi !== false,
 			onSelect: typeof opts.onSelect === 'function' ? opts.onSelect : null,
 			confirmLabel: opts.confirmLabel || confirmLabelDefault,
-			startPath: opts.startPath || 'media'
+			startPath: opts.startPath || 'media',
+			mode: opts.mode === 'documents' ? 'documents' : 'image'
 		};
 		selected = {};
 		if (filterEl) {
 			filterEl.value = '';
 		}
+		setFooterMode(!!options.onSelect);
+		markPickerOwner();
 		if (window.bootstrap && bootstrap.Modal) {
 			bootstrap.Modal.getOrCreateInstance(modalEl).show();
 		} else {
@@ -311,6 +355,9 @@
 
 	if (gridEl) {
 		gridEl.addEventListener('click', function (e) {
+			if (productOwnsModal()) {
+				return;
+			}
 			var item = e.target.closest('.ml-item');
 			if (!item) {
 				return;
@@ -319,6 +366,9 @@
 			var path = item.getAttribute('data-path') || '';
 			if (type === 'dir') {
 				loadPath(path);
+				return;
+			}
+			if (item.classList.contains('is-unselectable')) {
 				return;
 			}
 			if (!options.multi) {
@@ -337,8 +387,8 @@
 		});
 
 		gridEl.addEventListener('dblclick', function (e) {
-			var item = e.target.closest('.ml-item[data-type="file"]');
-			if (!item || options.multi) {
+			var item = e.target.closest('.ml-item[data-type="file"]:not(.is-unselectable)');
+			if (productOwnsModal() || !item || options.multi) {
 				return;
 			}
 			var path = item.getAttribute('data-path') || '';
@@ -354,6 +404,9 @@
 
 	if (crumbEl) {
 		crumbEl.addEventListener('click', function (e) {
+			if (productOwnsModal()) {
+				return;
+			}
 			var btn = e.target.closest('[data-ml-path]');
 			if (btn) {
 				loadPath(btn.getAttribute('data-ml-path') || '');
@@ -362,17 +415,28 @@
 	}
 
 	if (filterEl) {
-		filterEl.addEventListener('input', renderGrid);
+		filterEl.addEventListener('input', function () {
+			if (productOwnsModal()) {
+				return;
+			}
+			renderGrid();
+		});
 	}
 
 	if (refreshBtn) {
 		refreshBtn.addEventListener('click', function () {
+			if (productOwnsModal()) {
+				return;
+			}
 			loadPath(currentPath);
 		});
 	}
 
 	if (upBtn) {
 		upBtn.addEventListener('click', function () {
+			if (productOwnsModal()) {
+				return;
+			}
 			var parent = parentPath(currentPath);
 			if (parent === null || busy) {
 				return;
@@ -387,12 +451,18 @@
 
 	if (uploadBtn && uploadInput) {
 		uploadBtn.addEventListener('click', function () {
+			if (productOwnsModal()) {
+				return;
+			}
 			if (!canUpload || busy) {
 				return;
 			}
 			uploadInput.click();
 		});
 		uploadInput.addEventListener('change', function () {
+			if (productOwnsModal()) {
+				return;
+			}
 			if (!uploadInput.files || !uploadInput.files.length || busy) {
 				return;
 			}
@@ -416,7 +486,8 @@
 					canMkdir = !!data.can_mkdir;
 					renderCrumbs(data.breadcrumbs || []);
 					renderGrid();
-					setModalStatus(data.message || 'Yüklendi', 'success');
+					var errors = data.errors || [];
+					setModalStatus(errors.length ? data.message + '. ' + errors.join(' ') : (data.message || 'Yüklendi'), errors.length ? 'error' : 'success');
 				})
 				.catch(function (err) {
 					setModalStatus((err && err.message) || 'Yükleme hatası', 'error');
@@ -431,6 +502,9 @@
 
 	if (mkdirBtn) {
 		mkdirBtn.addEventListener('click', function () {
+			if (productOwnsModal()) {
+				return;
+			}
 			if (!canMkdir || busy) {
 				return;
 			}
@@ -462,12 +536,22 @@
 		});
 	}
 
-	var homeMedia = modalEl.querySelector('[data-ml-home-media]');
-	if (homeMedia) {
-		homeMedia.addEventListener('click', function () {
-			loadPath('media');
+	modalEl.querySelectorAll('[data-ml-home]').forEach(function (btn) {
+		btn.addEventListener('click', function () {
+			if (productOwnsModal()) {
+				return;
+			}
+			loadPath(btn.getAttribute('data-ml-home'));
 		});
-	}
+	});
+
+	modalEl.addEventListener('hidden.bs.modal', function () {
+		setFooterMode(false);
+		options.mode = 'image';
+		if (modalEl) {
+			delete modalEl.dataset.mlOwner;
+		}
+	});
 
 	document.querySelectorAll('[data-media-pick]').forEach(function (btn) {
 		btn.addEventListener('click', function (e) {

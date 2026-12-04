@@ -4,9 +4,25 @@ class Schema
 {
 	private static bool $ready = false;
 
+	private static bool $settled = false;
+
+	private static bool $forcing = false;
+
+	public static function isSettled(): bool
+	{
+		return self::$settled && !self::$forcing;
+	}
+
 	public static function ensure(): void
 	{
 		if (self::$ready) {
+			return;
+		}
+
+		if (!self::$forcing && self::stampMatches()) {
+			self::$ready = true;
+			self::$settled = true;
+
 			return;
 		}
 
@@ -185,6 +201,12 @@ class Schema
 
 		Address::ensureSchema();
 		Cms::ensureSchema();
+
+		if (!class_exists('Seo', false)) {
+			require_once dirname(__DIR__) . '/core/Seo.php';
+		}
+
+		Seo::ensureSchema();
 		Lang::ensureSchema();
 
 		if (!class_exists('ProductLog', false) && is_file(dirname(__DIR__) . '/core/ProductLog.php')) {
@@ -206,6 +228,9 @@ class Schema
 		if (class_exists('MarketplaceTables', false)) {
 			MarketplaceTables::ensureSchema();
 		}
+
+		self::writeStamp();
+		self::$settled = true;
 	}
 
 	/**
@@ -214,6 +239,8 @@ class Schema
 	 */
 	public static function forceEnsure(): void
 	{
+		self::$forcing = true;
+		self::$settled = false;
 		self::$ready = false;
 
 		$classes = [
@@ -259,6 +286,55 @@ class Schema
 		if (class_exists('Marketplace', false) && method_exists('Marketplace', 'ensureSchema')) {
 			Marketplace::ensureSchema();
 		}
+
+		self::$forcing = false;
+	}
+
+	private static function stampPath(): string
+	{
+		return dirname(__DIR__) . '/cache/schema.stamp';
+	}
+
+	private static function fingerprint(): string
+	{
+		$root = dirname(__DIR__);
+		$max = 0;
+
+		foreach ([
+			$root . '/core/*.php',
+			$root . '/core/marketplace/*.php',
+			$root . '/modules/*/*.php',
+			$root . '/modules/*/lib/*.php',
+		] as $pattern) {
+			foreach (glob($pattern) ?: [] as $file) {
+				$max = max($max, (int) filemtime($file));
+			}
+		}
+
+		return (string) $max;
+	}
+
+	private static function stampMatches(): bool
+	{
+		$path = self::stampPath();
+
+		if (!is_file($path)) {
+			return false;
+		}
+
+		return trim((string) file_get_contents($path)) === self::fingerprint();
+	}
+
+	private static function writeStamp(): void
+	{
+		$path = self::stampPath();
+		$dir = dirname($path);
+
+		if (!is_dir($dir)) {
+			mkdir($dir, 0755, true);
+		}
+
+		file_put_contents($path, self::fingerprint());
 	}
 
 	private static function ensureSetting(string $key, string $default): void

@@ -1,0 +1,144 @@
+:root {
+	--ms-primary : #333;
+	--ms-primary-hover : #000;
+	--msp : #ff8300;
+	--msp2 : #19457d;
+	--mspHover : #d07718;
+}
+.nx-header__cart .ms-badge, 
+.nx-footer__newsletter .btn-footer-submit, 
+body#product .t4-product__actions .ms-buy__cart, 
+.ms-card__visual .ms-card__foot .ms-card__cart,
+body.bl-body .ms-tag--new, body.bl-body .ms-tag--label,
+#cartPanel .sm-cart-dialog__footer .sm-cart-btn--primary, body.ms-body .ms-btn--primary,
+body.bl-body .ms-card__foot .ms-card__cart, .ms-qv__add {background: var(--msp2)}
+#cartPanel .sm-cart-dialog__footer .sm-cart-btn {border-color: var(--msp2)}
+.nx-header__main {
+	--nx-header-control-height: 48px;
+  background: #fff;
+  color: #000;
+}
+.nx-trending .ms-tag--sale {
+  background: #333;
+  color: #fff;
+}
+.nx-header__login,
+.nx-header__cart {
+	justify-content: center;
+	min-width: 42px;
+	height: var(--nx-header-control-height);
+	box-sizing: border-box;
+	padding: 0 13px;
+	border: 1px solid #dce2eb;
+	border-radius: 8px;
+	text-decoration: none;
+}
+.nx-header__login { background: #fff; color: #20242a !important; }
+.nx-header__login:hover { background: #f3f6fa; color: #20242a !important; }
+.nx-header__cart { background: var(--msp); border-color: var(--msp); }
+.nx-header__cart:hover { background: #09568f; border-color: #09568f; color: #fff !important; }
+.nx-header__main-inner {
+    padding-bottom: 0px;
+}
+.nx-header__cart .ms-badge { background: #fff; color: var(--msp); }
+
+body.bl-body .ms-header.sm-header {border:none}
+body.ms-body .page.ms-main {
+  margin: 0;
+  padding: 0;
+  border-radius: 8px 8px 0px 0px;
+  background: #fff;
+  min-height: 50vh;
+}
+.nx-header__nav-row {
+  background: #19457d;
+  color: #fff;
+  border: none;
+}
+body.bl-body .nx-header__nav .ms-nav__link, body.bl-body .nx-header__nav .ms-nav__list > li > a:not(.ms-nav__link) {color:#fff !important}
+.nx-header__deals svg {color:#fff}
+body.bl-body .bl-nav .ms-nav__link:hover, 
+body.bl-body .bl-nav .ms-nav__link.is-active, 
+body.bl-body .bl-nav .ms-nav__item.is-open > .ms-nav__link, 
+body.bl-body .bl-nav .mm-item:hover > .mm-item__link, 
+body.bl-body .nx-header__category > button.ms-nav__link:hover, 
+.nx-header__deals a:hover,
+.checkout-summary__row--discount {color: var(--msp1) !important;border:none !important}
+.nx-footer-benefit > svg {stroke: var(--msp)}
+.nx-trending__tab.is-active {box-shadow: none;}
+.nx-trending__tab:hover, .nx-trending__tab.is-active {border-color: var(--msp);color:#000}
+.nx-header__search .ms-search__form {border:1px solid #ddd;}
+@media (max-width: 991.98px) {
+  .nx-header__burger {
+    color: #000 !important;
+  }
+}
+.nx-header__main-inner { min-height: 92px; }
+.nx-header__nav-inner { min-height: 50px; }
+@media (min-width: 992px) {
+	.nx-header__main-inner {
+		display: grid;
+		grid-template-columns: minmax(300px, 1fr) minmax(0, 680px) minmax(300px, 1fr);
+	}
+	.nx-header__logo { justify-self: start; }
+	.nx-header__search { min-width: 0; }
+	.nx-header__account { justify-self: end; gap: 12px; }
+}
+.nx-header__logo .ms-logo__text,
+.nx-header__account { color: #20242a; }
+.nx-header__search .ms-search__form {
+	height: var(--nx-header-control-height);
+	box-sizing: border-box;
+	padding-right: 72px;
+	border-radius: 8px;
+}
+.nx-header__search .ms-search__btn {
+	top: 0;
+	right: 0;
+	width: 60px;
+	height: 100%;
+	transform: none;
+	border-radius: 0 8px 8px 0;
+	background: var(--msp);
+	color: #fff;
+}
+.nx-header__search .ms-search__btn::before {
+	position: absolute;
+	top: calc(50% - 9px);
+	left: calc(50% - 9px);
+}
+.nx-header__search .ms-search__btn::after {
+	top: calc(50% + 5px);
+	left: calc(50% + 3px);
+}
+.nx-header__search .ms-search__btn:hover { background: var(--mspHover); }
+.nx-header__nav .nx-header__category {
+	padding-right: 0;
+	border-right: 0;
+}
+body.bl-body .nx-header__category > button.ms-nav__link {
+	min-height: 50px;
+	padding-inline: 20px 34px;
+	background: var(--msp);
+	color: #fff !important;
+	border-radius: 0;
+}
+body.bl-body .nx-header__category > button.ms-nav__link:hover,
+body.bl-body .nx-header__category.is-open > button.ms-nav__link {
+	background: var(--mspHover);
+	color: #fff !important;
+}
+@media (max-width: 991.98px) {
+	.nx-header__main-inner { min-height: 0; padding-bottom: 12px; }
+	.nx-header__main { --nx-header-control-height: 44px; }
+	.nx-header__search .ms-search__form { min-height: 0; }
+	.nx-header__account { gap: 8px; }
+	.nx-header__login, .nx-header__cart { padding: 0 8px; }
+}
+.nx-header__cart {height:46px;border:none}
+.nx-header__cart:hover {background: var(--mspHover);}
+.nx-header__top {background:#fff;color:#222;border-bottom:1px solid #dedede}
+.nx-trending__heading, .nx-season__title {border-left: 4px solid var(--msp);padding-left: 7px;border-radius: 3px;}
+.fshop-slider__promo-content {color:#fff;text-shadow: 0 0 2px #000}
+.fshop-slider__promo-link {padding: 8px;border-radius: 8px;background: #000;color: #fff;position: absolute;text-shadow: none;top:145px}
+.fshop-slider__promo-overlay {display:none}

@@ -1,0 +1,16 @@
+.frisay-shipping-countdown {
+	padding: .8rem 1rem;
+	border: 1px solid #b7ded0;
+	border-radius: .65rem;
+	background: #edf8f3;
+	color: #174938;
+	line-height: 1.5;
+}
+
+.frisay-shipping-countdown__day {
+	display: block;
+}
+
+.frisay-shipping-countdown__message {
+	font-size: .875rem;
+}

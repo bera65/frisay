@@ -3,32 +3,20 @@
 require_once dirname(__DIR__) . '/MarketplaceTables.php';
 require_once dirname(__DIR__) . '/MarketplaceLog.php';
 require_once dirname(__DIR__) . '/MarketplaceOrderOps.php';
-require_once __DIR__ . '/TrendyolApi.php';
-require_once __DIR__ . '/ProductSyncService.php';
-require_once __DIR__ . '/OrderService.php';
-require_once __DIR__ . '/QuestionService.php';
-require_once __DIR__ . '/ProductImportService.php';
-require_once __DIR__ . '/TrendyolAdminPages.php';
-
-require_once __DIR__ . '/HepsiburadaApi.php';
-require_once __DIR__ . '/HepsiburadaProductSyncService.php';
-require_once __DIR__ . '/HepsiburadaOrderService.php';
-require_once __DIR__ . '/HepsiburadaQuestionService.php';
-require_once __DIR__ . '/HepsiburadaAdminPages.php';
-
-require_once __DIR__ . '/N11Api.php';
-require_once __DIR__ . '/N11ProductSyncService.php';
-require_once __DIR__ . '/N11OrderService.php';
-require_once __DIR__ . '/N11QuestionService.php';
-require_once __DIR__ . '/N11AdminPages.php';
 require_once __DIR__ . '/Code128Barcode.php';
 
-require_once __DIR__ . '/PrestashopApi.php';
-require_once __DIR__ . '/PrestashopProductSyncService.php';
-require_once __DIR__ . '/PrestashopOrderService.php';
-require_once __DIR__ . '/PrestashopAdminPages.php';
+// Compatibility for callers of the existing namespaced marketplace services.
+spl_autoload_register(static function (string $class): void {
+	$parts = explode('\\', $class);
+	if (count($parts) !== 2 || !preg_match('/^[A-Za-z][A-Za-z0-9]*$/D', $parts[0])
+		|| !preg_match('/^[A-Za-z][A-Za-z0-9]*$/D', $parts[1])) {
+		return;
+	}
 
-require_once __DIR__ . '/FrisayApi.php';
-require_once __DIR__ . '/FrisayProductSyncService.php';
-require_once __DIR__ . '/FrisayOrderService.php';
-require_once __DIR__ . '/FrisayAdminPages.php';
+	$name = strtolower($parts[0]);
+	$moduleDir = dirname(__DIR__, 2) . '/modules/' . $name;
+	$file = $moduleDir . '/lib/' . $parts[1] . '.php';
+	if (is_file($moduleDir . '/' . $name . '.php') && is_file($file)) {
+		require_once $file;
+	}
+});

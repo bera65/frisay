@@ -20,14 +20,20 @@
 		$editTheme = $activeTheme;
 	}
 
-	$editModule = Theme::resolveEditModule($editTheme);
+	$settingsOnly = Tools::getValue('settings') === '1';
+	if (!$settingsOnly && Module::isEnabled('theme-edit')) {
+		header('Location: ' . Admin::url('module-theme-edit') . '?theme=' . rawurlencode($editTheme));
+		exit;
+	}
+
+	$editModule = $settingsOnly ? null : Theme::resolveEditModule($editTheme);
 
 	if ($editModule !== null) {
 		header('Location: ' . Admin::url('module-' . $editModule) . '?theme=' . rawurlencode($editTheme));
 		exit;
 	}
 
-	$redirectUrl = Admin::url('theme-customize') . '?theme=' . rawurlencode($editTheme);
+	$redirectUrl = Admin::url('theme-customize') . '?theme=' . rawurlencode($editTheme) . ($settingsOnly ? '&settings=1' : '');
 
 	if (Tools::isSubmit('uploadLogo')) {
 		$postToken = (string) Tools::getValue('token');
@@ -72,7 +78,7 @@
 			$flashType = 'danger';
 		} else {
 			$editTheme = $formTheme;
-			$redirectUrl = Admin::url('theme-customize') . '?theme=' . rawurlencode($editTheme);
+			$redirectUrl = Admin::url('theme-customize') . '?theme=' . rawurlencode($editTheme) . ($settingsOnly ? '&settings=1' : '');
 
 			$optionDefs = Theme::getOptionDefinitions($editTheme);
 			$colorDefs = Theme::getColorDefinitions($editTheme);

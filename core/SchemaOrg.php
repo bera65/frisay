@@ -33,17 +33,6 @@ class SchemaOrg
 			self::encode(self::buildBreadcrumbList($breadcrumb)),
 		];
 
-		$questions = self::getPublishedQuestions((int) $product['id_product']);
-		$faq = $questions !== []
-			? self::buildFaqFromQuestions($questions)
-			: self::buildProductFaq($product, $freeShippingMin, $shippingFee);
-
-		if ($faq === []) {
-			$faq = self::buildProductFaq($product, $freeShippingMin, $shippingFee);
-		}
-
-		$scripts[] = self::encode($faq);
-
 		return array_values(array_filter($scripts));
 	}
 
@@ -127,15 +116,6 @@ class SchemaOrg
 			];
 		}
 
-		$org['openingHoursSpecification'] = [
-			'@type' => 'OpeningHoursSpecification',
-			'dayOfWeek' => [
-				'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
-			],
-			'opens' => self::hourSpec(self::firstSetting('OPEN_HOUR'), '00:00'),
-			'closes' => self::hourSpec(self::firstSetting('CLOSE_HOUR'), '23:59'),
-		];
-
 		$sameAs = self::socialLinks();
 
 		if ($sameAs !== []) {
@@ -208,12 +188,6 @@ class SchemaOrg
 				'@type' => 'Brand',
 				'name' => (string) ($product['brand_name'] ?? ''),
 			],
-			'hasMerchantReturnPolicy' => [
-				'@type' => 'MerchantReturnPolicy',
-				'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
-				'merchantReturnDays' => 14,
-				'returnMethod' => 'https://schema.org/ReturnByMail',
-			],
 			'additionalProperty' => [
 				[
 					'@type' => 'PropertyValue',
@@ -230,17 +204,16 @@ class SchemaOrg
 				'@type' => 'Offer',
 				'url' => $url,
 				'price' => number_format($price, 2, '.', ''),
-				'priceCurrency' => 'TRY',
+				'priceCurrency' => strtoupper(Currency::getShopCurrency()),
 				'availability' => $inStock
 					? 'https://schema.org/InStock'
 					: 'https://schema.org/OutOfStock',
-				'priceValidUntil' => date('Y-m-d', strtotime('+1 year')),
 				'shippingDetails' => [
 					'@type' => 'OfferShippingDetails',
 					'shippingRate' => [
 						'@type' => 'MonetaryAmount',
 						'value' => number_format($shippingValue, 2, '.', ''),
-						'currency' => 'TRY',
+						'currency' => strtoupper(Currency::getShopCurrency()),
 					],
 				],
 				'seller' => [
@@ -249,6 +222,10 @@ class SchemaOrg
 				],
 			],
 		];
+
+		if (class_exists('PriceVisibility') && PriceVisibility::shouldHide()) {
+			unset($schema['offers']);
+		}
 
 		if ($imageUrls !== []) {
 			$schema['image'] = count($imageUrls) === 1 ? $imageUrls[0] : $imageUrls;
@@ -304,77 +281,6 @@ class SchemaOrg
 			'@type' => 'BreadcrumbList',
 			'itemListElement' => $items,
 		];
-	}
-
-	/** @param array<string, mixed> $product */
-	private static function buildProductFaq(array $product, float $freeShippingMin, float $shippingFee): array
-	{
-		$name = (string) $product['product_name'];
-		$priceLabel = Tools::displayPrice((float) $product['price']);
-		$inStock = Product::isInStock($product);
-		$shippingLabel = ($freeShippingMin > 0 && (float) $product['price'] >= $freeShippingMin)
-			? 'Ücretsiz kargo'
-			: 'Kargo ücreti ' . Tools::displayPrice(max(0.0, $shippingFee));
-
-		return [
-			'@context' => 'https://schema.org',
-			'@type' => 'FAQPage',
-			'mainEntity' => [
-				self::faqItem($name . ' fiyatı ne kadar?', $priceLabel),
-				self::faqItem($name . ' stokta var mı?', $inStock ? 'Evet, ürün stokta.' : 'Hayır, ürün şu anda stokta yok.'),
-				self::faqItem($name . ' kargo ücreti ne kadar?', $shippingLabel),
-				self::faqItem('İade süresi nedir?', 'Ürünlerde 14 gün içinde iade hakkınız bulunmaktadır.'),
-			],
-		];
-	}
-
-	/** @param array<int, array<string, mixed>> $questions */
-	private static function buildFaqFromQuestions(array $questions): array
-	{
-		$entities = [];
-
-		foreach ($questions as $row) {
-			$question = trim((string) ($row['question'] ?? ''));
-			$answer = trim((string) ($row['answer'] ?? ''));
-
-			if ($question === '' || $answer === '') {
-				continue;
-			}
-
-			$entities[] = self::faqItem($question, $answer);
-		}
-
-		if ($entities === []) {
-			return [];
-		}
-
-		return [
-			'@context' => 'https://schema.org',
-			'@type' => 'FAQPage',
-			'mainEntity' => $entities,
-		];
-	}
-
-	private static function faqItem(string $question, string $answer): array
-	{
-		return [
-			'@type' => 'Question',
-			'name' => $question,
-			'acceptedAnswer' => [
-				'@type' => 'Answer',
-				'text' => $answer,
-			],
-		];
-	}
-
-	/** @return array<int, array<string, mixed>> */
-	private static function getPublishedQuestions(int $idProduct): array
-	{
-		if (!Module::isEnabled('question') || !class_exists('QuestionModule')) {
-			return [];
-		}
-
-		return QuestionModule::getPublishedForProduct($idProduct, 8);
 	}
 
 	/** @return array<string, mixed>|null */
@@ -454,17 +360,6 @@ class SchemaOrg
 		}
 
 		return (float) $value;
-	}
-
-	private static function hourSpec(string $value, string $default): string
-	{
-		$value = trim($value);
-
-		if (preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $value)) {
-			return $value;
-		}
-
-		return $default;
 	}
 
 	private static function formatPhone(string $phone): string

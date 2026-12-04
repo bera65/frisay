@@ -105,8 +105,12 @@ class Coupon
 		$coupon = self::getApplied();
 		$afterDiscount = max(0.0, $subtotal - $totalDiscount);
 		$requiresShipping = Cart::requiresShipping($cart);
+		$destinationCity = class_exists('Cargo') ? Cargo::getDestinationCity() : '';
+		$cargoOptions = ($requiresShipping && class_exists('Cargo'))
+			? Cargo::getCheckoutOptions($afterDiscount, $cart, $destinationCity)
+			: [];
 		$idCargo = class_exists('Cargo') ? Cargo::getSelectedId() : 0;
-		$shipping = $requiresShipping ? Order::getShippingFee($afterDiscount, $idCargo > 0 ? $idCargo : null) : 0.0;
+		$shipping = $requiresShipping ? Order::getShippingFee($afterDiscount, $idCargo > 0 ? $idCargo : null, $cart, $destinationCity) : 0.0;
 		$paymentMethod = Order::getSelectedPaymentMethod();
 		$paymentInfo = Module::getPaymentDiscount($paymentMethod, $afterDiscount);
 		$paymentDiscount = min($afterDiscount, (float) ($paymentInfo['amount'] ?? 0));
@@ -148,9 +152,7 @@ class Coupon
 			'free_shipping_min' => (float) ($hints['free_shipping_min'] ?? 0),
 			'requires_shipping' => $requiresShipping,
 			'id_cargo' => $idCargo,
-			'cargo_options' => ($requiresShipping && class_exists('Cargo'))
-				? Cargo::getCheckoutOptions($afterDiscount)
-				: [],
+			'cargo_options' => $cargoOptions,
 		];
 	}
 

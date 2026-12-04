@@ -549,11 +549,8 @@ class Admin
 		);
 
 		$listingsTotal = 0;
-		foreach (['trendyol_products', 'hepsiburada_products', 'n11_products', 'prestashop_products', 'frisay_products'] as $table) {
-			$exists = DB::execute("SHOW TABLES LIKE '" . str_replace("'", "''", $table) . "'");
-			if (!empty($exists)) {
-				$listingsTotal += (int) DB::getValue('SELECT COUNT(*) FROM `' . $table . '`');
-			}
+		foreach (Marketplace::providers() as $provider) {
+			$listingsTotal += $provider->countMarketplaceProductListings();
 		}
 
 		$ordersTotalAll = (int) DB::getValue('SELECT COUNT(*) FROM orders');
@@ -753,7 +750,7 @@ class Admin
 	public static function normalizeDashboardPeriod(string $period): string
 	{
 		$period = strtolower(trim($period));
-		$allowed = ['month', '7', '15', '30'];
+		$allowed = ['today', 'week', 'month', '7', '15', '30'];
 
 		return in_array($period, $allowed, true) ? $period : 'month';
 	}
@@ -765,7 +762,13 @@ class Admin
 	{
 		$to = date('Y-m-d', strtotime('+1 day'));
 
-		if ($period === '7') {
+		if ($period === 'today') {
+			$from = date('Y-m-d');
+			$label = date('d.m.Y');
+		} elseif ($period === 'week') {
+			$from = date('Y-m-d', strtotime('monday this week'));
+			$label = date('d.m.Y', strtotime($from)) . ' – ' . date('d.m.Y');
+		} elseif ($period === '7') {
 			$from = date('Y-m-d', strtotime('-6 days'));
 			$label = date('d.m.Y', strtotime($from)) . ' – ' . date('d.m.Y');
 		} elseif ($period === '15') {
@@ -791,6 +794,821 @@ class Admin
 		}
 
 		return [$from . ' 00:00:00', $to . ' 00:00:00', $label];
+	}
+
+	/**
+	 * Retail-style dashboard snapshot: POS, marketplace, payments, chart series, stock.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function getDashboardRetailBoard(string $period): array
+	{
+		$period = self::normalizeDashboardPeriod($period);
+		[$from, $to] = self::dashboardPeriodBounds($period);
+		MarketplaceTables::ensureSchema();
+
+		$cancelled = Order::STATUS_CANCELLED;
+		$returned = Order::STATUS_RETURNED;
+		$returnPending = Order::STATUS_RETURN_PENDING;
+		$statusParams = [$cancelled, $returned, $returnPending];
+
+		$pos = self::dashboardOrderTotals($from, $to, $statusParams, 'pos');
+		$mp = self::dashboardMarketplaceTotals($from, $to);
+
+		$monthFrom = date('Y-m-01') . ' 00:00:00';
+		$monthTo = date('Y-m-d', strtotime('+1 day')) . ' 00:00:00';
+		$monthStore = self::dashboardOrderTotals($monthFrom, $monthTo, $statusParams, 'all');
+		$monthMp = self::dashboardMarketplaceTotals($monthFrom, $monthTo);
+		$monthRevenue = $monthStore['revenue'] + $monthMp['revenue'];
+		$monthOrders = $monthStore['orders'] + $monthMp['orders'];
+
+		$todayFrom = date('Y-m-d') . ' 00:00:00';
+		$todayTo = date('Y-m-d', strtotime('+1 day')) . ' 00:00:00';
+		$todayStore = self::dashboardOrderTotals($todayFrom, $todayTo, $statusParams, 'all');
+		$todayMp = self::dashboardMarketplaceTotals($todayFrom, $todayTo);
+		$todayRevenue = $todayStore['revenue'] + $todayMp['revenue'];
+		$todayOrders = $todayStore['orders'] + $todayMp['orders'];
+		$store = $period === 'today' ? $todayStore : ($period === 'month' ? $monthStore
+			: self::dashboardOrderTotals($from, $to, $statusParams, 'all'));
+		$periodRevenue = $store['revenue'] + $mp['revenue'];
+
+		$storeQty = self::dashboardSoldQty($from, $to, $statusParams);
+		$units = $storeQty + $mp['qty'];
+
+		$names = $mp['platforms'];
+		if (count($names) === 0 || count($names) > 2) {
+			$mpHint = adminT('Trendyol and other channels');
+		} else {
+			$mpHint = implode(', ', $names);
+		}
+
+		return [
+			'period_sales' => [
+				'total' => Tools::displayPrice($periodRevenue),
+				'orders' => $store['orders'] + $mp['orders'],
+				'store' => Tools::displayPrice($store['revenue']),
+				'store_orders' => $store['orders'],
+				'marketplace' => Tools::displayPrice($mp['revenue']),
+				'marketplace_orders' => $mp['orders'],
+				'store_share' => $periodRevenue > 0 ? max(0, min(100, round($store['revenue'] / $periodRevenue * 100, 1))) : 0,
+				'has_sales' => $periodRevenue > 0,
+				'date_from' => substr($from, 0, 10),
+				'date_to' => date('Y-m-d', strtotime($to . ' -1 day')),
+			],
+			'pos' => [
+				'revenue_formatted' => Tools::displayPrice($pos['revenue']),
+				'orders_label' => self::dashboardCountLabel((float) $pos['orders']),
+			],
+			'marketplace' => [
+				'revenue_formatted' => Tools::displayPrice($mp['revenue']),
+				'hint' => $mpHint,
+			],
+			'month' => [
+				'revenue_formatted' => Tools::displayPrice($monthRevenue),
+				'orders_label' => self::dashboardCountLabel((float) $monthOrders),
+			],
+			'today' => [
+				'revenue_formatted' => Tools::displayPrice($todayRevenue),
+				'orders_label' => self::dashboardCountLabel((float) $todayOrders),
+			],
+			'units_label' => self::dashboardCountLabel($units),
+			'payments' => self::dashboardPaymentSplit($from, $to, $statusParams),
+			'ops' => self::dashboardOperationSplit(),
+			'bestsellers' => self::dashboardRetailBestsellers($from, $to),
+			'stock' => self::dashboardStockAlerts($statusParams),
+			'series' => [
+				'7' => self::dashboardRetailSeries(7),
+				'30' => self::dashboardRetailSeries(30),
+			],
+			'as_of' => date('d.m.Y'),
+		];
+	}
+
+	/** @return list<string> */
+	public static function dashboardKpiDefault(): array
+	{
+		return ['today', 'pos', 'marketplace', 'month', 'profit'];
+	}
+
+	/** @return array<string, string> */
+	public static function dashboardPanelCatalog(): array
+	{
+		return [
+			'chart' => 'Sales of the last 7 days',
+			'bestsellers' => 'Best sellers',
+			'payments' => 'Payment split',
+			'ops' => 'Operation status',
+			'stock' => 'Stock alerts',
+			'orders' => 'Last orders',
+		];
+	}
+
+	/** @return list<string> */
+	public static function dashboardPanelLayout(): array
+	{
+		$raw = (string) Settings::get('ADMIN_DASH_PANELS');
+		if ($raw === '') {
+			return array_keys(self::dashboardPanelCatalog());
+		}
+
+		$decoded = json_decode($raw, true);
+		if (!is_array($decoded)) {
+			return array_keys(self::dashboardPanelCatalog());
+		}
+
+		$allowed = array_keys(self::dashboardPanelCatalog());
+		$out = [];
+		foreach ($decoded as $key) {
+			$key = (string) $key;
+			if (in_array($key, $allowed, true) && !in_array($key, $out, true)) {
+				$out[] = $key;
+			}
+		}
+
+		return $out;
+	}
+
+	/** @param list<string> $keys */
+	public static function saveDashboardPanelLayout(array $keys): bool
+	{
+		$allowed = array_keys(self::dashboardPanelCatalog());
+		$out = [];
+		foreach ($keys as $key) {
+			$key = (string) $key;
+			if (in_array($key, $allowed, true) && !in_array($key, $out, true)) {
+				$out[] = $key;
+			}
+		}
+
+		return Settings::set('ADMIN_DASH_PANELS', (string) json_encode(array_values($out)));
+	}
+
+	/**
+	 * @param array<string, mixed> $retail
+	 * @param array<string, mixed> $stats
+	 * @param array<string, mixed> $analytics
+	 * @return array{active: list<array<string, string>>, inactive: list<array<string, string>>}
+	 */
+	public static function buildDashboardKpis(array $retail, array $stats, array $analytics, string $profitRateLabel): array
+	{
+		$ordersWord = adminT('orders');
+		$all = [
+			'today' => [
+				'key' => 'today',
+				'tone' => 'sale',
+				'color' => 'blue',
+				'icon' => 'banknote',
+				'label' => adminT('Today\'s sales'),
+				'value' => (string) ($retail['today']['revenue_formatted'] ?? ''),
+				'hint' => (string) ($retail['today']['orders_label'] ?? '0') . ' ' . $ordersWord,
+				'href' => self::url('orders'),
+			],
+			'pos' => [
+				'key' => 'pos',
+				'tone' => 'kpi',
+				'color' => 'amber',
+				'icon' => 'shopping-cart',
+				'label' => adminT('POS sales') . ' · ' . adminT('Selected period'),
+				'value' => (string) ($retail['pos']['revenue_formatted'] ?? ''),
+				'hint' => (string) ($retail['pos']['orders_label'] ?? '0') . ' ' . adminT('receipt'),
+				'href' => self::url('orders') . '?channel=pos',
+			],
+			'marketplace' => [
+				'key' => 'marketplace',
+				'tone' => 'kpi',
+				'color' => 'orange',
+				'icon' => 'store',
+				'label' => adminT('Marketplace') . ' · ' . adminT('Selected period'),
+				'value' => (string) ($retail['marketplace']['revenue_formatted'] ?? ''),
+				'hint' => (string) ($retail['marketplace']['hint'] ?? ''),
+				'href' => self::url('marketplace-orders'),
+			],
+			'month' => [
+				'key' => 'month',
+				'tone' => 'kpi',
+				'color' => 'green',
+				'icon' => 'bar-chart-3',
+				'label' => adminT('Total sales this month'),
+				'value' => (string) ($retail['month']['revenue_formatted'] ?? ''),
+				'hint' => (string) ($retail['month']['orders_label'] ?? '0') . ' ' . $ordersWord,
+				'href' => self::url('orders'),
+			],
+			'profit' => [
+				'key' => 'profit',
+				'tone' => 'kpi',
+				'color' => 'violet',
+				'icon' => 'wallet',
+				'label' => adminT('Selected period profit'),
+				'value' => (string) ($analytics['period_stats']['profit_formatted'] ?? ''),
+				'hint' => adminT('Profit rate') . ' %' . $profitRateLabel,
+				'href' => self::url('reports'),
+			],
+			'units' => [
+				'key' => 'units',
+				'tone' => 'kpi',
+				'color' => 'blue',
+				'icon' => 'package',
+				'label' => adminT('Units sold'),
+				'value' => (string) ($retail['units_label'] ?? '0'),
+				'hint' => adminT('Store and marketplace total'),
+				'href' => self::url('orders'),
+			],
+			'orders_today' => [
+				'key' => 'orders_today',
+				'tone' => 'kpi',
+				'color' => 'blue',
+				'icon' => 'clipboard-list',
+				'label' => adminT('Today\'s orders'),
+				'value' => (string) (int) ($stats['orders_today'] ?? 0),
+				'hint' => adminT('Today'),
+				'href' => self::url('orders'),
+			],
+			'awaiting' => [
+				'key' => 'awaiting',
+				'tone' => 'kpi',
+				'color' => 'amber',
+				'icon' => 'truck',
+				'label' => adminT('Awaiting shipment'),
+				'value' => (string) (int) ($stats['orders_awaiting_shipment'] ?? 0),
+				'hint' => adminT('Orders'),
+				'href' => self::url('orders'),
+			],
+			'low_stock' => [
+				'key' => 'low_stock',
+				'tone' => 'kpi',
+				'color' => 'orange',
+				'icon' => 'alert-triangle',
+				'label' => adminT('Low stock'),
+				'value' => (string) (int) ($stats['products_low_stock'] ?? 0),
+				'hint' => adminT('Products'),
+				'href' => self::url('stock-analysis'),
+			],
+			'messages' => [
+				'key' => 'messages',
+				'tone' => 'kpi',
+				'color' => 'green',
+				'icon' => 'mail',
+				'label' => adminT('Unread messages'),
+				'value' => (string) (int) ($stats['messages_unread'] ?? 0),
+				'hint' => adminT('Messages'),
+				'href' => self::url('messages'),
+			],
+			'customers' => [
+				'key' => 'customers',
+				'tone' => 'kpi',
+				'color' => 'violet',
+				'icon' => 'user-plus',
+				'label' => adminT('New customers'),
+				'value' => (string) (int) ($stats['users_today'] ?? 0),
+				'hint' => adminT('Today'),
+				'href' => self::url('customers'),
+			],
+			'products' => [
+				'key' => 'products',
+				'tone' => 'kpi',
+				'color' => 'blue',
+				'icon' => 'package-search',
+				'label' => adminT('Active products'),
+				'value' => (string) (int) ($stats['products_total'] ?? 0),
+				'hint' => adminT('Products'),
+				'href' => self::url('products'),
+			],
+		];
+
+		$layout = self::dashboardKpiDefault();
+		$active = [];
+		foreach ($layout as $key) {
+			if (isset($all[$key])) {
+				$active[] = $all[$key];
+			}
+		}
+		$inactive = [];
+		foreach ($all as $key => $widget) {
+			if (!in_array($key, $layout, true)) {
+				$inactive[] = $widget;
+			}
+		}
+
+		return ['active' => $active, 'inactive' => $inactive];
+	}
+
+	/**
+	 * @param list<int> $statusParams
+	 * @return array{orders: int, revenue: float}
+	 */
+	private static function dashboardOrderTotals(string $from, string $to, array $statusParams, string $channel): array
+	{
+		$sql = 'SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS revenue
+			FROM orders
+			WHERE date_add >= ? AND date_add < ? AND status NOT IN (?, ?, ?)';
+		$params = array_merge([$from, $to], $statusParams);
+
+		if ($channel === 'pos') {
+			$sql .= " AND (payment_method LIKE 'pos\\_%' OR reference LIKE 'POS-%')";
+		}
+
+		$rows = DB::execute($sql, $params) ?: [];
+		$row = $rows[0] ?? [];
+
+		return [
+			'orders' => (int) ($row['orders'] ?? 0),
+			'revenue' => (float) ($row['revenue'] ?? 0),
+		];
+	}
+
+	/**
+	 * @return array{orders: int, revenue: float, qty: float, platforms: list<string>}
+	 */
+	private static function dashboardMarketplaceTotals(string $from, string $to): array
+	{
+		$empty = [
+			'orders' => 0,
+			'revenue' => 0.0,
+			'qty' => 0.0,
+			'platforms' => [],
+		];
+
+		$exists = DB::execute("SHOW TABLES LIKE 'marketplace_orders'");
+		if (empty($exists)) {
+			return $empty;
+		}
+
+		$where = 'COALESCE(order_date, last_sync_at) >= ? AND COALESCE(order_date, last_sync_at) < ?';
+		$orders = (int) DB::getValue(
+			'SELECT COUNT(*) FROM marketplace_orders WHERE ' . $where,
+			[$from, $to]
+		);
+		$revenue = (float) DB::getValue(
+			'SELECT COALESCE(SUM(total_price), 0) FROM marketplace_orders WHERE ' . $where,
+			[$from, $to]
+		);
+
+		$platformRows = DB::execute(
+			'SELECT DISTINCT platform FROM marketplace_orders WHERE ' . $where,
+			[$from, $to]
+		) ?: [];
+		$platforms = [];
+		foreach ($platformRows as $row) {
+			$label = self::dashboardPlatformLabel((string) ($row['platform'] ?? ''));
+			if ($label !== '') {
+				$platforms[] = $label;
+			}
+		}
+
+		$qty = 0.0;
+		$lineRows = DB::execute(
+			'SELECT lines_json FROM marketplace_orders WHERE ' . $where,
+			[$from, $to]
+		) ?: [];
+		foreach ($lineRows as $row) {
+			$qty += self::dashboardJsonQty((string) ($row['lines_json'] ?? ''));
+		}
+
+		return [
+			'orders' => $orders,
+			'revenue' => $revenue,
+			'qty' => $qty,
+			'platforms' => $platforms,
+		];
+	}
+
+	/**
+	 * @param list<int> $statusParams
+	 */
+	private static function dashboardSoldQty(string $from, string $to, array $statusParams): float
+	{
+		return (float) DB::getValue(
+			'SELECT COALESCE(SUM(od.qty), 0)
+			 FROM order_detail od
+			 INNER JOIN orders o ON o.id_order = od.id_order
+			 WHERE o.date_add >= ? AND o.date_add < ?
+			   AND o.status NOT IN (?, ?, ?)',
+			array_merge([$from, $to], $statusParams)
+		);
+	}
+
+	/**
+	 * @param list<int> $statusParams
+	 * @return list<array<string, string>>
+	 */
+	private static function dashboardPaymentSplit(string $from, string $to, array $statusParams): array
+	{
+		$rows = DB::execute(
+			'SELECT payment_method, COALESCE(SUM(total), 0) AS amount
+			 FROM orders
+			 WHERE date_add >= ? AND date_add < ? AND status NOT IN (?, ?, ?)
+			 GROUP BY payment_method',
+			array_merge([$from, $to], $statusParams)
+		) ?: [];
+
+		$buckets = [
+			'cash' => 0.0,
+			'card' => 0.0,
+			'transfer' => 0.0,
+		];
+
+		foreach ($rows as $row) {
+			$key = self::dashboardPaymentBucket((string) ($row['payment_method'] ?? ''));
+			$buckets[$key] += (float) ($row['amount'] ?? 0);
+		}
+
+		$labels = [
+			'cash' => 'Cash',
+			'card' => 'Card',
+			'transfer' => 'Wire transfer',
+		];
+		$colors = [
+			'cash' => '#22c55e',
+			'card' => '#3b82f6',
+			'transfer' => '#8b5cf6',
+		];
+		$total = 0.0;
+		foreach ($buckets as $amount) {
+			$total += $amount;
+		}
+
+		$out = [];
+		$slices = [];
+		$cursor = 0.0;
+		$index = 0;
+		$count = count($labels);
+		foreach ($labels as $key => $label) {
+			$amount = $buckets[$key];
+			if ($total <= 0) {
+				$pct = 0.0;
+			} elseif ($index === $count - 1) {
+				$pct = round(100 - $cursor, 1);
+			} else {
+				$pct = round(($amount / $total) * 100, 1);
+				$cursor += $pct;
+			}
+			$out[] = [
+				'key' => $key,
+				'label' => $label,
+				'amount_formatted' => Tools::displayPrice($amount),
+				'pct_label' => self::dashboardPctLabel($pct),
+			];
+			$slices[] = [
+				'color' => $colors[$key],
+				'pct' => $pct,
+			];
+			$index++;
+		}
+
+		return [
+			'gradient' => self::dashboardDonutGradient($slices),
+			'items' => $out,
+		];
+	}
+
+	/**
+	 * Open pipeline: waiting for cargo vs already shipped.
+	 *
+	 * @return array{gradient: string, items: list<array<string, string>>}
+	 */
+	private static function dashboardOperationSplit(): array
+	{
+		$waiting = (int) DB::getValue(
+			'SELECT COUNT(*) FROM orders WHERE status IN (?, ?, ?)',
+			[Order::STATUS_PENDING, Order::STATUS_PAID, Order::STATUS_PROCESSING]
+		);
+		$shipped = (int) DB::getValue(
+			'SELECT COUNT(*) FROM orders WHERE status = ?',
+			[Order::STATUS_SHIPPED]
+		);
+		$total = $waiting + $shipped;
+		$waitingPct = $total > 0 ? round(($waiting / $total) * 100, 1) : 0.0;
+		$shippedPct = $total > 0 ? round(100 - $waitingPct, 1) : 0.0;
+
+		return [
+			'gradient' => self::dashboardDonutGradient([
+				['color' => '#f5a623', 'pct' => $waitingPct],
+				['color' => '#3b82f6', 'pct' => $shippedPct],
+			]),
+			'items' => [
+				[
+					'key' => 'waiting',
+					'label' => 'Awaiting shipment',
+					'count_label' => self::dashboardCountLabel((float) $waiting),
+					'pct_label' => self::dashboardPctLabel($waitingPct),
+					'url' => Admin::url('orders'),
+				],
+				[
+					'key' => 'shipped',
+					'label' => 'Cargo shipped',
+					'count_label' => self::dashboardCountLabel((float) $shipped),
+					'pct_label' => self::dashboardPctLabel($shippedPct),
+					'url' => Admin::url('orders?status=' . Order::STATUS_SHIPPED),
+				],
+			],
+		];
+	}
+
+	/**
+	 * @param list<array{color: string, pct: float}> $slices
+	 */
+	private static function dashboardDonutGradient(array $slices): string
+	{
+		$sum = 0.0;
+		foreach ($slices as $slice) {
+			$sum += (float) ($slice['pct'] ?? 0);
+		}
+		if ($sum <= 0) {
+			return '#eef2f6 0% 100%';
+		}
+
+		$parts = [];
+		$cursor = 0.0;
+		foreach ($slices as $slice) {
+			$pct = (float) ($slice['pct'] ?? 0);
+			if ($pct <= 0) {
+				continue;
+			}
+			$end = $cursor + $pct;
+			$parts[] = (string) $slice['color'] . ' ' . $cursor . '% ' . $end . '%';
+			$cursor = $end;
+		}
+
+		return implode(', ', $parts);
+	}
+
+	private static function dashboardPctLabel(float $pct): string
+	{
+		if (abs($pct - round($pct)) < 0.05) {
+			return (string) (int) round($pct);
+		}
+
+		return number_format($pct, 1, ',', '.');
+	}
+
+	private static function dashboardPaymentBucket(string $method): string
+	{
+		$method = strtolower(trim($method));
+
+		if ($method === '') {
+			return 'card';
+		}
+
+		if (strpos($method, 'cash') !== false || strpos($method, 'cod') !== false || $method === 'nakit') {
+			return 'cash';
+		}
+
+		if (
+			strpos($method, 'transfer') !== false
+			|| strpos($method, 'wire') !== false
+			|| strpos($method, 'havale') !== false
+			|| strpos($method, 'eft') !== false
+			|| $method === 'bankwire'
+		) {
+			return 'transfer';
+		}
+
+		return 'card';
+	}
+
+	/**
+	 * @return list<array<string, mixed>>
+	 */
+	private static function dashboardRetailBestsellers(string $from, string $to): array
+	{
+		$rows = self::dashboardProductPerformance($from, $to, 5, 'qty');
+		$max = 0.0;
+
+		foreach ($rows as $row) {
+			$max = max($max, (float) ($row['sold_qty'] ?? 0));
+		}
+
+		foreach ($rows as &$row) {
+			$qty = (float) ($row['sold_qty'] ?? 0);
+			$row['qty_label'] = self::dashboardCountLabel($qty);
+			$row['bar'] = $max > 0 ? max(6.0, round(($qty / $max) * 100, 1)) : 0;
+		}
+		unset($row);
+
+		return $rows;
+	}
+
+	/**
+	 * @param list<int> $statusParams
+	 * @return array<string, mixed>
+	 */
+	private static function dashboardStockAlerts(array $statusParams): array
+	{
+		$threshold = (int) Settings::get('ALERT_CRITICAL_STOCK_THRESHOLD');
+		if ($threshold < 1) {
+			$threshold = 5;
+		}
+
+		$outCount = (int) DB::getValue(
+			'SELECT COUNT(*) FROM products WHERE active = 1 AND stock <= 0'
+		);
+		$criticalCount = (int) DB::getValue(
+			'SELECT COUNT(*) FROM products WHERE active = 1 AND stock > 0 AND stock <= ?',
+			[$threshold]
+		);
+
+		$outRows = DB::execute(
+			'SELECT p.id_product, p.product_name,
+				COALESCE((
+					SELECT SUM(od.qty)
+					FROM order_detail od
+					INNER JOIN orders o ON o.id_order = od.id_order
+					WHERE od.id_product = p.id_product
+					  AND o.date_add >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+					  AND o.status NOT IN (?, ?, ?)
+				), 0) AS sold_30
+			 FROM products p
+			 WHERE p.active = 1 AND p.stock <= 0
+			 ORDER BY sold_30 DESC, p.id_product DESC
+			 LIMIT 2',
+			$statusParams
+		) ?: [];
+
+		$criticalRows = DB::execute(
+			'SELECT id_product, product_name, stock
+			 FROM products
+			 WHERE active = 1 AND stock > 0 AND stock <= ?
+			 ORDER BY stock ASC, id_product DESC
+			 LIMIT 2',
+			[$threshold]
+		) ?: [];
+
+		$outItems = [];
+		foreach ($outRows as $row) {
+			$outItems[] = [
+				'name' => (string) ($row['product_name'] ?? ''),
+				'meta' => self::dashboardCountLabel((float) ($row['sold_30'] ?? 0)) . ' ' . adminT('sold short'),
+				'url' => Admin::url('product?id=' . (int) ($row['id_product'] ?? 0)),
+			];
+		}
+
+		$criticalItems = [];
+		foreach ($criticalRows as $row) {
+			$criticalItems[] = [
+				'name' => (string) ($row['product_name'] ?? ''),
+				'meta' => self::dashboardCountLabel((float) ($row['stock'] ?? 0)) . ' ' . adminT('remaining short'),
+				'url' => Admin::url('product?id=' . (int) ($row['id_product'] ?? 0)),
+			];
+		}
+
+		return [
+			'out_count' => $outCount,
+			'out_label' => self::dashboardCountLabel((float) $outCount),
+			'out_items' => $outItems,
+			'critical_count' => $criticalCount,
+			'critical_label' => self::dashboardCountLabel((float) $criticalCount),
+			'critical_items' => $criticalItems,
+		];
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private static function dashboardRetailSeries(int $days): array
+	{
+		$days = $days === 30 ? 30 : 7;
+		$fromDate = date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
+		$toDate = date('Y-m-d', strtotime('+1 day'));
+		$from = $fromDate . ' 00:00:00';
+		$to = $toDate . ' 00:00:00';
+		$cancelled = Order::STATUS_CANCELLED;
+		$returned = Order::STATUS_RETURNED;
+		$returnPending = Order::STATUS_RETURN_PENDING;
+
+		$revenueRows = DB::execute(
+			'SELECT DATE(date_add) AS d, COALESCE(SUM(total), 0) AS revenue
+			 FROM orders
+			 WHERE date_add >= ? AND date_add < ?
+			   AND status NOT IN (?, ?, ?)
+			 GROUP BY DATE(date_add)',
+			[$from, $to, $cancelled, $returned, $returnPending]
+		) ?: [];
+		$cogsRows = DB::execute(
+			'SELECT DATE(o.date_add) AS d, COALESCE(SUM(od.qty * COALESCE(p.cost, 0)), 0) AS cogs
+			 FROM order_detail od
+			 INNER JOIN orders o ON o.id_order = od.id_order
+			 LEFT JOIN products p ON p.id_product = od.id_product
+			 WHERE o.date_add >= ? AND o.date_add < ?
+			   AND o.status NOT IN (?, ?, ?)
+			 GROUP BY DATE(o.date_add)',
+			[$from, $to, $cancelled, $returned, $returnPending]
+		) ?: [];
+
+		$byRevenue = [];
+		foreach ($revenueRows as $row) {
+			$byRevenue[(string) ($row['d'] ?? '')] = (float) ($row['revenue'] ?? 0);
+		}
+		$byCogs = [];
+		foreach ($cogsRows as $row) {
+			$byCogs[(string) ($row['d'] ?? '')] = (float) ($row['cogs'] ?? 0);
+		}
+
+		$byMp = [];
+		$mpExists = DB::execute("SHOW TABLES LIKE 'marketplace_orders'");
+		if (!empty($mpExists)) {
+			$mpRows = DB::execute(
+				'SELECT DATE(COALESCE(order_date, last_sync_at)) AS d, COALESCE(SUM(total_price), 0) AS revenue
+				 FROM marketplace_orders
+				 WHERE COALESCE(order_date, last_sync_at) >= ?
+				   AND COALESCE(order_date, last_sync_at) < ?
+				 GROUP BY DATE(COALESCE(order_date, last_sync_at))',
+				[$from, $to]
+			) ?: [];
+			foreach ($mpRows as $row) {
+				$byMp[(string) ($row['d'] ?? '')] = (float) ($row['revenue'] ?? 0);
+			}
+		}
+
+		$labels = [];
+		$revenue = [];
+		$profit = [];
+		$marketplace = [];
+		$revenueTotal = 0.0;
+		$profitTotal = 0.0;
+		$mpTotal = 0.0;
+
+		try {
+			$start = new DateTimeImmutable($fromDate);
+			$end = new DateTimeImmutable($toDate);
+		} catch (Throwable $e) {
+			$start = new DateTimeImmutable(date('Y-m-d'));
+			$end = $start->modify('+1 day');
+		}
+
+		for ($cursor = $start; $cursor < $end; $cursor = $cursor->modify('+1 day')) {
+			$day = $cursor->format('Y-m-d');
+			$rev = round($byRevenue[$day] ?? 0.0, 2);
+			$gross = round($rev - ($byCogs[$day] ?? 0.0), 2);
+			$mp = round($byMp[$day] ?? 0.0, 2);
+			$labels[] = $cursor->format('d.m');
+			$revenue[] = $rev;
+			$profit[] = $gross;
+			$marketplace[] = $mp;
+			$revenueTotal += $rev;
+			$profitTotal += $gross;
+			$mpTotal += $mp;
+		}
+
+		return [
+			'labels' => $labels,
+			'revenue' => $revenue,
+			'profit' => $profit,
+			'marketplace' => $marketplace,
+			'revenue_formatted' => Tools::displayPrice($revenueTotal),
+			'profit_formatted' => Tools::displayPrice($profitTotal),
+			'marketplace_formatted' => Tools::displayPrice($mpTotal),
+		];
+	}
+
+	private static function dashboardPlatformLabel(string $key): string
+	{
+		$map = [
+			'trendyol' => 'Trendyol',
+			'hepsiburada' => 'Hepsiburada',
+			'n11' => 'N11',
+			'prestashop' => 'PrestaShop',
+			'frisay' => 'FriSay',
+		];
+		$key = strtolower(trim($key));
+
+		if ($key === '') {
+			return '';
+		}
+
+		$provider = Marketplace::provider($key);
+
+		return $provider !== null ? $provider->getMarketplaceLabel() : ($map[$key] ?? ucfirst($key));
+	}
+
+	private static function dashboardJsonQty(string $json): float
+	{
+		if ($json === '') {
+			return 0.0;
+		}
+
+		$lines = json_decode($json, true);
+		if (!is_array($lines)) {
+			return 0.0;
+		}
+
+		$sum = 0.0;
+		foreach ($lines as $line) {
+			if (!is_array($line)) {
+				continue;
+			}
+			$sum += (float) ($line['quantity'] ?? ($line['qty'] ?? ($line['amount'] ?? 0)));
+		}
+
+		return $sum;
+	}
+
+	private static function dashboardCountLabel(float $qty): string
+	{
+		if (abs($qty - round($qty)) < 0.001) {
+			return number_format((float) round($qty), 0, ',', '.');
+		}
+
+		return Tools::displayStock($qty);
 	}
 
 	/**
@@ -1032,15 +1850,20 @@ class Admin
 			$siteName = 'Frisay';
 		}
 
-		$platforms = [
-			'trendyol' => ['label' => 'Trendyol', 'color' => '#F27A1A'],
-			'hepsiburada' => ['label' => 'Hepsiburada', 'color' => '#FF6000'],
-			'n11' => ['label' => 'N11', 'color' => '#7C3AED'],
-			'prestashop' => ['label' => 'PrestaShop', 'color' => '#DF0067'],
-			'frisay' => ['label' => 'FriSay', 'color' => '#5B2CDE'],
-			'store' => ['label' => $siteName, 'color' => '#475569'],
-			'pos' => ['label' => 'POS', 'color' => '#0F766E'],
+		$colors = [
+			'trendyol' => '#F27A1A',
+			'hepsiburada' => '#FF6000',
+			'n11' => '#7C3AED',
+			'prestashop' => '#DF0067',
+			'frisay' => '#5B2CDE',
 		];
+
+		$platforms = [];
+		foreach (Marketplace::providers() as $key => $provider) {
+			$platforms[$key] = ['label' => $provider->getMarketplaceLabel(), 'color' => $colors[$key] ?? '#2563EB'];
+		}
+		$platforms['store'] = ['label' => $siteName, 'color' => '#475569'];
+		$platforms['pos'] = ['label' => 'POS', 'color' => '#0F766E'];
 
 		$mpExists = DB::execute("SHOW TABLES LIKE 'marketplace_orders'");
 		$mpByPlatform = [];
@@ -1199,19 +2022,15 @@ class Admin
 	private static function dashboardQuestionStats(): array
 	{
 		$out = [];
-		$platforms = [
-			'trendyol' => 'Trendyol',
-			'hepsiburada' => 'Hepsiburada',
-			'n11' => 'N11',
-			'frisay' => 'Frisay',
-		];
+		$platforms = Marketplace::questionPlatforms();
+		$platforms['store'] = 'Mağaza';
 
 		$mqExists = DB::execute("SHOW TABLES LIKE 'marketplace_questions'");
 
 		foreach ($platforms as $key => $label) {
 			$icon = self::dashboardPlatformIcon($key);
 
-			if ($key === 'frisay') {
+			if ($key === 'store') {
 				$unread = Contact::countUnread();
 				$total = Contact::countAdmin(null);
 				$out[] = [
@@ -1256,12 +2075,13 @@ class Admin
 	/**
 	 * @return list<array<string, mixed>>
 	 */
-	private static function dashboardProductPerformance(string $from, string $to, int $limit = 8): array
+	private static function dashboardProductPerformance(string $from, string $to, int $limit = 8, string $sort = 'revenue'): array
 	{
 		$cancelled = Order::STATUS_CANCELLED;
 		$returned = Order::STATUS_RETURNED;
 		$returnPending = Order::STATUS_RETURN_PENDING;
 		$limit = max(1, min(16, $limit));
+		$orderBy = $sort === 'qty' ? 'sold_qty DESC, revenue DESC' : 'revenue DESC, sold_qty DESC';
 
 		$rows = DB::execute(
 			"SELECT od.product_name, od.id_product,
@@ -1274,7 +2094,7 @@ class Admin
 			 WHERE o.date_add >= ? AND o.date_add < ?
 			   AND o.status NOT IN (?, ?, ?)
 			 GROUP BY od.id_product, od.product_name
-			 ORDER BY revenue DESC
+			 ORDER BY " . $orderBy . "
 			 LIMIT " . (int) $limit,
 			[$from, $to, $cancelled, $returned, $returnPending]
 		) ?: [];
@@ -1390,6 +2210,46 @@ class Admin
 		}
 
 		return self::ok(adminT('Profile updated'));
+	}
+
+	public static function updateAdmin(int $idAdmin, string $fullName, string $email): array
+	{
+		if (self::isDemoMode()) {
+			return self::fail(adminT('Demo mode: some edits are not allowed'));
+		}
+
+		$fullName = trim($fullName);
+		$email = trim(strtolower($email));
+		if ($idAdmin <= 0 || !Validate::isName($fullName) || !Validate::isEmail($email)) {
+			return self::fail(adminT('Please enter a valid full name and email'));
+		}
+		if ((int) DB::getValue('SELECT id_admin FROM admins WHERE email = ? AND id_admin != ?', [$email, $idAdmin]) > 0) {
+			return self::fail(adminT('This email is already used by another admin'));
+		}
+		$ok = DB::update('admins', [
+			'full_name' => mb_substr($fullName, 0, 128),
+			'email' => mb_substr($email, 0, 128),
+		], 'id_admin = :where_id', ['where_id' => $idAdmin]);
+		return $ok === false ? self::fail(adminT('Could not save admin')) : self::ok(adminT('Admin updated'));
+	}
+
+	public static function resetAdminPassword(int $idAdmin, string $password, string $confirmPassword): array
+	{
+		if (self::isDemoMode()) {
+			return self::fail(adminT('Demo mode: some edits are not allowed'));
+		}
+		if ($idAdmin <= 0 || !$idAdmin || !DB::getRowSafe('admins', 'id_admin = ?', [$idAdmin])) {
+			return self::fail(adminT('Admin not found'));
+		}
+		if ($password !== $confirmPassword) {
+			return self::fail(adminT('Passwords do not match'));
+		}
+		$passwordError = Security::validatePassword($password);
+		if ($passwordError) {
+			return self::fail($passwordError);
+		}
+		$ok = DB::update('admins', ['password' => password_hash($password, PASSWORD_DEFAULT)], 'id_admin = :where_id', ['where_id' => $idAdmin]);
+		return $ok === false ? self::fail(adminT('Could not update password')) : self::ok(adminT('Password updated'));
 	}
 
 	public static function changePassword(int $idAdmin, string $currentPassword, string $newPassword, string $confirmPassword): array

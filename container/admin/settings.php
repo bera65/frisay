@@ -84,9 +84,9 @@
 
 	$editableKeys = Settings::getEditableKeys();
 
-	$settingsTab = (string) Tools::getValue('tab', 'general');
+	$settingsTab = (string) Tools::getValue('tab', 'overview');
 
-	$allowedTabs = ['general', 'contact', 'email', 'orders', 'returns', 'payment'];
+	$allowedTabs = ['overview', 'general', 'contact', 'email', 'orders', 'returns', 'payment', 'debug'];
 
 
 
@@ -163,6 +163,7 @@
 				'returns' => ['returns'],
 
 				'payment' => ['payment'],
+				'debug' => [],
 
 			];
 
@@ -170,11 +171,16 @@
 
 
 
+			if ($settingsTab === 'debug') {
+				$result = Performance::saveDebugMode((string) Tools::getValue('perf_debug_mode', 'env'));
+				$ok = !empty($result['success']);
+			}
+
 			foreach ($editableKeys as $key => $keyMeta) {
 
 				$keyGroup = (string) ($keyMeta['group'] ?? '');
 
-				if ($activeGroups !== [] && !in_array($keyGroup, $activeGroups, true)) {
+				if ($settingsTab === 'debug' || ($activeGroups !== [] && !in_array($keyGroup, $activeGroups, true))) {
 
 					continue;
 
@@ -230,6 +236,30 @@
 
 					$value = (string) max(0, round((float) str_replace(',', '.', $value), 2));
 
+				} elseif ($key === 'SHOP_CURRENCY') {
+
+					if (!in_array(strtolower($value), Currency::getAvailable(), true)) {
+
+						$value = Currency::getShopCurrency();
+
+					}
+
+				} elseif ($key === 'DEFAULT_LANG') {
+
+					if (!in_array(strtolower($value), Lang::getAvailable(), true)) {
+
+						$value = Lang::getDefault();
+
+					}
+
+				} elseif ($key === 'PRICE_AUDIENCE') {
+
+					$value = $value === 'members' ? 'members' : 'all';
+
+				} elseif ($key === 'CONTACT_MAP_EMBED') {
+
+					$value = Contact::sanitizeMapUrl($value);
+
 				} elseif ($key === 'ORDER_SUCCESS_NOTE') {
 
 					$value = trim(strip_tags($value));
@@ -280,7 +310,11 @@
 
 					}
 
-				} elseif ($key === 'DEFAULT_CARGO_ID') {
+				} elseif ($key === 'DEFAULT_CARGO_ID' || $key === 'CARGO_DAY') {
+
+					if ($key === 'CARGO_DAY' && !isset($_POST['CARGO_DAY'])) {
+						continue;
+					}
 
 					$value = (string) max(0, (int) $value);
 
@@ -310,6 +344,8 @@
 
 					$ok = false;
 
+				} elseif ($key === 'CARGO_DAY' && $value !== (string) $values['CARGO_DAY']) {
+					Performance::clearPageCache();
 				}
 
 			}
@@ -474,6 +510,80 @@
 
 	}
 
+	$values['SHOP_CURRENCY'] = Currency::getShopCurrency();
+	$values['DEFAULT_LANG'] = Lang::getDefault();
+	$currencyOptions = [];
+	foreach (Currency::getAvailable() as $currencyCode) {
+		$currencyOptions[] = [
+			'code' => $currencyCode,
+			'label' => Currency::label($currencyCode),
+			'symbol' => Currency::symbol($currencyCode),
+		];
+	}
+	$languageOptions = [];
+	foreach (Lang::getAvailable() as $languageCode) {
+		$languageOptions[] = [
+			'code' => $languageCode,
+			'label' => Lang::label($languageCode),
+		];
+	}
+
+	$settingsCatalog = [
+		['title' => adminT('Store & appearance'), 'description' => adminT('Store identity, visibility, prices and gift wrap.'), 'icon' => 'store', 'url' => Admin::url('settings?tab=general'), 'tone' => 'blue'],
+		['title' => adminT('Contact'), 'description' => adminT('Contact details, address and social links.'), 'icon' => 'contact', 'url' => Admin::url('settings?tab=contact'), 'tone' => 'teal'],
+		['title' => adminT('Email'), 'description' => adminT('Email delivery, sender details and template layout.'), 'icon' => 'mail', 'url' => Admin::url('settings?tab=email'), 'tone' => 'cyan'],
+		['title' => adminT('Orders'), 'description' => adminT('Order number rules and checkout success note.'), 'icon' => 'receipt-text', 'url' => Admin::url('settings?tab=orders'), 'tone' => 'orange'],
+		['title' => adminT('Returns'), 'description' => adminT('Set the period in which customers can request returns.'), 'icon' => 'undo-2', 'url' => Admin::url('settings?tab=returns'), 'tone' => 'pink'],
+		['title' => adminT('Payment'), 'description' => adminT('Default payment method, carrier and cart recommendations.'), 'icon' => 'credit-card', 'url' => Admin::url('settings?tab=payment'), 'tone' => 'violet'],
+		['title' => adminT('Shipping'), 'description' => adminT('Manage shipping companies, fees and delivery rules.'), 'icon' => 'truck', 'url' => Admin::url('cargos'), 'tone' => 'cyan'],
+		['title' => adminT('Languages'), 'description' => adminT('Manage storefront languages and translations.'), 'icon' => 'languages', 'url' => Admin::url('languages'), 'tone' => 'green'],
+		['title' => adminT('Exchange rates and currencies'), 'description' => adminT('View exchange rates and manage store currencies.'), 'icon' => 'coins', 'url' => Admin::url('currencies'), 'tone' => 'amber'],
+		['title' => adminT('Taxes'), 'description' => adminT('Configure VAT rates used across your product catalog.'), 'icon' => 'percent', 'url' => Admin::url('taxes'), 'tone' => 'pink'],
+		['title' => adminT('Performance'), 'description' => adminT('Cache, compression and frontend acceleration controls.'), 'icon' => 'zap', 'url' => Admin::url('performance'), 'tone' => 'amber'],
+		['title' => adminT('Updates'), 'section' => adminT('System'), 'description' => adminT('Check the installed version and manage system updates.'), 'icon' => 'arrow-up-circle', 'url' => Admin::url('upgrade'), 'tone' => 'blue'],
+		['title' => adminT('Security'), 'description' => adminT('Review store security, access and protection settings.'), 'icon' => 'shield-check', 'url' => Admin::url('security'), 'tone' => 'slate'],
+		['title' => adminT('API'), 'description' => adminT('Manage integration keys and API access permissions.'), 'icon' => 'link-2', 'url' => Admin::url('api'), 'tone' => 'indigo'],
+		['title' => adminT('Debug'), 'description' => adminT('Control error display and review PHP error logs.'), 'icon' => 'bug', 'url' => Admin::url('settings?tab=debug'), 'tone' => 'red'],
+		['title' => adminT('My Account'), 'description' => adminT('Update your administrator profile and sign-in preferences.'), 'icon' => 'user-cog', 'url' => Admin::url('account'), 'tone' => 'purple'],
+		['title' => adminT('Support'), 'description' => adminT('Support for issues you encounter.'), 'icon' => 'life-buoy', 'url' => Admin::url('support'), 'tone' => 'slate'],
+	];
+
+	$phpErrorLogPath = dirname(__DIR__, 2) . '/logs/php-error.log';
+	$phpErrorLog = [
+		'exists' => is_file($phpErrorLogPath),
+		'size' => 0,
+		'modified' => '',
+		'content' => '',
+		'truncated' => false,
+	];
+
+	if ($phpErrorLog['exists']) {
+		$phpErrorLog['size'] = max(0, (int) @filesize($phpErrorLogPath));
+		$modifiedAt = @filemtime($phpErrorLogPath);
+		$phpErrorLog['modified'] = $modifiedAt ? date('d.m.Y H:i', $modifiedAt) : '';
+		$readBytes = min(131072, $phpErrorLog['size']);
+		$handle = @fopen($phpErrorLogPath, 'rb');
+
+		if ($handle !== false) {
+			if ($phpErrorLog['size'] > $readBytes) {
+				@fseek($handle, -$readBytes, SEEK_END);
+				@fgets($handle); // Skip a potentially incomplete first line.
+				$phpErrorLog['truncated'] = true;
+			}
+
+			$tail = (string) stream_get_contents($handle);
+			@fclose($handle);
+			$lines = preg_split('/\r\n|\r|\n/', str_replace("\0", '', $tail)) ?: [];
+
+			if (count($lines) > 300) {
+				$lines = array_slice($lines, -300);
+				$phpErrorLog['truncated'] = true;
+			}
+
+			$phpErrorLog['content'] = trim(implode("\n", $lines));
+		}
+	}
+
 	$sanaOzelProducts = [];
 
 	$sanaOzelIds = preg_split('/[,\s]+/', (string) ($values['SANA_OZEL_PRODUCT_IDS'] ?? '')) ?: [];
@@ -562,6 +672,20 @@
 		],
 
 		'paymentMethods' => Module::getPaymentMethods(),
+
+		'currencyOptions' => $currencyOptions,
+
+		'languageOptions' => $languageOptions,
+
+		'settingsCatalog' => $settingsCatalog,
+
+		'perfDebugMode' => Performance::getDebugMode(),
+
+		'perfDebugActive' => App::isDebug(),
+
+		'perfEnvDebug' => App::isDebugFromEnv(),
+
+		'phpErrorLog' => $phpErrorLog,
 
 		'cargoCompanies' => class_exists('Cargo') ? Cargo::getList(true) : [],
 

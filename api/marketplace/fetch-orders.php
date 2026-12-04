@@ -48,10 +48,6 @@ if ($platform === 'all') {
 		'orders' => $orders,
 	];
 } else {
-	if (!Marketplace::isOrderPlatform($platform)) {
-		$platform = 'trendyol';
-	}
-
 	$result = Marketplace::syncOrdersForPlatform(
 		$platform,
 		$start !== '' ? $start : null,

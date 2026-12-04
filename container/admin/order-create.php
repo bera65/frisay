@@ -73,16 +73,31 @@
 		else {
 			$idUser = (int) Tools::getValue('id_user');
 			$user = Customer::getByIdAdmin($idUser);
-			$items = [];
 			$oldCart = $_SESSION[Cart::SESSION_KEY] ?? [];
 			$oldMeta = $_SESSION[Cart::META_KEY] ?? [];
+			$oldCoupon = $_SESSION[Coupon::SESSION_KEY] ?? '';
+			$oldPayment = Order::getSelectedPaymentMethod();
+			$oldCargo = class_exists('Cargo') ? Cargo::getSelectedId() : 0;
+			$restoreCheckout = static function () use ($oldCart, $oldMeta, $oldCoupon, $oldPayment, $oldCargo): void {
+				$_SESSION[Cart::SESSION_KEY] = $oldCart;
+				$_SESSION[Cart::META_KEY] = $oldMeta;
+				if ($oldCoupon !== '') {
+					$_SESSION[Coupon::SESSION_KEY] = $oldCoupon;
+				} else {
+					unset($_SESSION[Coupon::SESSION_KEY]);
+				}
+				Order::setSelectedPaymentMethod($oldPayment);
+				if (class_exists('Cargo')) {
+					Cargo::setSelectedId((int) $oldCargo);
+				}
+			};
+			try {
 			Cart::clear();
 			foreach ((array) Tools::getValue('product_id', []) as $i => $pid) {
 				$pid = (int) $pid; $qty = max(0.001, (float) ((array) Tools::getValue('qty', []))[$i] ?? 1);
 				if ($pid > 0) { $added = Cart::add($pid, $qty); if (empty($added['success'])) { $flash = $added['message']; break; } }
 			}
 			$cart = Cart::getSummary();
-			$_SESSION[Cart::SESSION_KEY] = $oldCart; $_SESSION[Cart::META_KEY] = $oldMeta;
 			if ($flash === '' && $user && !empty($cart['items'])) {
 				$addrId = (int) Tools::getValue('id_address');
 				$addr = $addrId ? Address::getForUser($addrId, $idUser) : null;
@@ -94,13 +109,15 @@
 				$payment = isset($paymentMethods[$method]) ? $method : Order::resolveDefaultPaymentMethod($paymentMethods);
 				Order::setSelectedPaymentMethod($payment);
 				if ($flash === '') {
-					$result = Order::place(['_cart_snapshot'=>$cart,'_stored_id_user'=>$idUser,'_stored_coupon_code'=>trim((string)Tools::getValue('coupon_code')),'customer_name'=>(string)($addr['full_name']??$user['user_full_name']),'customer_phone'=>(string)($addr['phone']??$user['phone']),'recipient_name'=>(string)(Tools::getValue('recipient_name')?:($addr['full_name']??$user['user_full_name'])),'recipient_phone'=>(string)(Tools::getValue('recipient_phone')?:($addr['phone']??$user['phone'])),'customer_email'=>(string)$user['email'],'address_city'=>(string)($addr['city']??Tools::getValue('city')),'address_district'=>(string)($addr['district']??Tools::getValue('district')),'address_text'=>(string)($addr['address_text']??Tools::getValue('address_text')),'id_address'=>$addrId,'payment_method'=>$payment,'id_cargo'=>(int)Tools::getValue('id_cargo'),'manual_discount'=>max(0,(float)Tools::getValue('manual_discount')),'manual_discount_type'=>(string)Tools::getValue('manual_discount_type'),'accept_terms'=>1]);
-					$_SESSION[Cart::SESSION_KEY] = $oldCart; $_SESSION[Cart::META_KEY] = $oldMeta;
+					$result = Order::place(['_payment_done'=>1,'_cart_snapshot'=>$cart,'_stored_id_user'=>$idUser,'_stored_coupon_code'=>trim((string)Tools::getValue('coupon_code')),'customer_name'=>(string)($addr['full_name']??$user['user_full_name']),'customer_phone'=>(string)($addr['phone']??$user['phone']),'recipient_name'=>(string)(Tools::getValue('recipient_name')?:($addr['full_name']??$user['user_full_name'])),'recipient_phone'=>(string)(Tools::getValue('recipient_phone')?:($addr['phone']??$user['phone'])),'customer_email'=>(string)$user['email'],'address_city'=>(string)($addr['city']??Tools::getValue('city')),'address_district'=>(string)($addr['district']??Tools::getValue('district')),'address_text'=>(string)($addr['address_text']??Tools::getValue('address_text')),'id_address'=>$addrId,'payment_method'=>$payment,'id_cargo'=>(int)Tools::getValue('id_cargo'),'manual_discount'=>max(0,(float)Tools::getValue('manual_discount')),'manual_discount_type'=>(string)Tools::getValue('manual_discount_type'),'accept_terms'=>1]);
 					if (!empty($result['success'])) { header('Location: ' . Admin::url('order?id=' . (int)$result['id_order'])); exit; }
 					$flash=$result['message'];
 				}
 			}
 			if ($flash === '') { $flash = 'Müşteri, ürün ve adres bilgilerini kontrol edin.'; }
+			} finally {
+				$restoreCheckout();
+			}
 		}
 	}
 	$defaultCargoId = class_exists('Cargo') ? Cargo::ensureSelected() : 0;

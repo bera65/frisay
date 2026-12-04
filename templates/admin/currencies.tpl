@@ -14,92 +14,104 @@
 	</div>
 {/if}
 
-<div class="row g-4">
-	<div class="col-lg-7">
-		<div class="admin-panel">
-			<h2 class="h6 mb-3">{'Defined currencies'|adminT}</h2>
-			<p class="text-muted small">{'Product prices are entered in the <strong>store currency</strong>. Set one from the list as the active store currency.'|adminT}</p>
-			<div class="table-responsive">
-				<table class="table table-sm align-middle mb-0">
-					<thead>
-						<tr>
-							<th>{'Code'|adminT}</th>
-							<th>{'Name / Symbol'|adminT}</th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-						{foreach $shopCurrencies as $currency}
-						<tr>
-							<td>
-								<code>{$currency.code|escape}</code>
-								{if $currency.is_active}<span class="badge bg-primary ms-1">{'Store currency'|adminT}</span>{/if}
-							</td>
-							<td>
-								<form method="post" class="d-flex flex-wrap gap-2 align-items-center">
-									<input type="hidden" name="currencyAction" value="1">
-									<input type="hidden" name="action" value="update">
-									<input type="hidden" name="code" value="{$currency.code|escape}">
-									<input type="hidden" name="token" value="{$adminToken}">
-									<input type="text" name="label" class="form-control form-control-sm" style="min-width:140px" value="{$currency.label|escape}" maxlength="64" placeholder="{'Name'|adminT}">
-									<input type="text" name="symbol" class="form-control form-control-sm" style="width:72px" value="{$currency.symbol|escape}" maxlength="8" placeholder="₺">
-									<button type="submit" class="btn btn-sm btn-outline-dark">{'Save'|adminT}</button>
-								</form>
-							</td>
-							<td class="text-end text-nowrap">
-								{if !$currency.is_active}
-								<form method="post" class="d-inline">
-									<input type="hidden" name="currencyAction" value="1">
-									<input type="hidden" name="action" value="active">
-									<input type="hidden" name="code" value="{$currency.code|escape}">
-									<input type="hidden" name="token" value="{$adminToken}">
-									<button type="submit" class="btn btn-sm btn-outline-primary">{'Set as store currency'|adminT}</button>
-								</form>
-								<form method="post" class="d-inline" data-confirm-title="{'Delete'|adminT}" data-confirm-message="{'Remove this currency from the list?'|adminT}">
-									<input type="hidden" name="currencyAction" value="1">
-									<input type="hidden" name="action" value="remove">
-									<input type="hidden" name="code" value="{$currency.code|escape}">
-									<input type="hidden" name="token" value="{$adminToken}">
-									<button type="submit" class="btn btn-sm btn-outline-danger">{'Delete'|adminT}</button>
-								</form>
-								{/if}
-							</td>
-						</tr>
-						{/foreach}
-					</tbody>
-				</table>
-			</div>
-		</div>
-	</div>
+<div class="admin-panel adm-entity-toolbar mb-3">
+	<button type="button" class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#currencyAddPanel" aria-expanded="{if $currencyAddOpen}true{else}false{/if}" aria-controls="currencyAddPanel">{'Add currency'|adminT}</button>
+</div>
 
-	<div class="col-lg-5">
-		<div class="admin-panel">
-			<h2 class="h6 mb-3">{'Add currency'|adminT}</h2>
-			<form method="post">
-				<input type="hidden" name="currencyAction" value="1">
-				<input type="hidden" name="action" value="add">
-				<input type="hidden" name="token" value="{$adminToken}">
-				<div class="mb-3">
-					<label class="form-label">{'ISO code'|adminT}</label>
-					<input type="text" name="code" class="form-control" placeholder="gbp" required maxlength="3" style="text-transform:lowercase">
-					<div class="form-text">{'3 letters: try, usd, eur, gbp, chf …'|adminT}</div>
-				</div>
-				<div class="mb-3">
-					<label class="form-label">{'Display name'|adminT}</label>
-					<input type="text" name="label" class="form-control" placeholder="British Pound" maxlength="64">
-				</div>
-				<div class="mb-3">
-					<label class="form-label">{'Symbol'|adminT}</label>
-					<input type="text" name="symbol" class="form-control" placeholder="£" maxlength="8">
-				</div>
-				<button type="submit" class="btn btn-dark">{'Add currency'|adminT}</button>
-			</form>
-			<p class="text-muted small mt-3 mb-0">
-				{'A new currency is added to the list; prices do not change until you set it as the store currency.'|adminT}
-				{'After changing the active currency, update product prices for the new currency.'|adminT}
-			</p>
-		</div>
+<div id="currencyAddPanel" class="collapse{if $currencyAddOpen} show{/if}">
+	<div class="admin-panel mb-3">
+		<h2 class="h6 mb-3">{'Add currency'|adminT}</h2>
+		<form method="post" class="row g-3 align-items-end">
+			<input type="hidden" name="currencyAction" value="1">
+			<input type="hidden" name="action" value="add">
+			<input type="hidden" name="token" value="{$adminToken|escape}">
+			<div class="col-sm-3">
+				<label for="currencyNewCode" class="form-label">{'ISO code'|adminT}</label>
+				<input id="currencyNewCode" type="text" name="code" class="form-control" value="{$currencyDraft.code|escape}" placeholder="GBP" maxlength="3" pattern="[A-Za-z]{ldelim}3{rdelim}" required>
+			</div>
+			<div class="col-sm-4">
+				<label for="currencyNewLabel" class="form-label">{'Display name'|adminT}</label>
+				<input id="currencyNewLabel" type="text" name="label" class="form-control" value="{$currencyDraft.label|escape}" maxlength="64">
+			</div>
+			<div class="col-sm-2">
+				<label for="currencyNewSymbol" class="form-label">{'Symbol'|adminT}</label>
+				<input id="currencyNewSymbol" type="text" name="symbol" class="form-control" value="{$currencyDraft.symbol|escape}" maxlength="8">
+			</div>
+			<div class="col-sm-auto"><button type="submit" class="btn btn-primary">{'Save'|adminT}</button></div>
+		</form>
+		<p class="text-muted small mb-0 mt-3">{'A new currency is added to the list; prices do not change until you set it as the store currency.'|adminT}</p>
 	</div>
 </div>
 
-<p class="mt-3"><a href="{$adminUrl}settings">{'← Back to settings'|adminT}</a></p>
+<div class="admin-panel p-0 mb-3">
+	<form method="get" action="{$adminUrl}currencies" class="adm-quick-filter">
+		<input type="search" name="q" value="{$currencySearch|escape}" placeholder="{'Search currencies by code, name or symbol'|adminT}" aria-label="{'Search currencies by code, name or symbol'|adminT}">
+		<select name="scope" aria-label="{'Currency type'|adminT}">
+			<option value="all"{if $currencyFilter == 'all'} selected{/if}>{'All currencies'|adminT}</option>
+			<option value="store"{if $currencyFilter == 'store'} selected{/if}>{'Store currency'|adminT}</option>
+			<option value="other"{if $currencyFilter == 'other'} selected{/if}>{'Other currencies'|adminT}</option>
+		</select>
+		<button type="submit" class="btn btn-primary">{'Filter'|adminT}</button>
+		<a href="{$adminUrl}currencies" class="btn btn-outline-secondary">{'Clear'|adminT}</a>
+	</form>
+</div>
+
+<div class="admin-panel mb-3">
+	<h2 class="h6 mb-1">{'Defined currencies'|adminT}</h2>
+	<p class="text-muted small mb-3">{'After changing the active currency, update product prices for the new currency.'|adminT}</p>
+	<div class="table-responsive">
+		<table class="table align-middle mb-0">
+			<thead><tr>
+				<th scope="col">{'Code'|adminT}</th>
+				<th scope="col">{'Name / Symbol'|adminT}</th>
+				<th scope="col" class="text-nowrap">{'Exchange rate (TRY)'|adminT}</th>
+				<th scope="col" class="text-end">{'Actions'|adminT}</th>
+			</tr></thead>
+			<tbody>
+			{foreach $shopCurrencies as $currency}
+			<tr>
+				<td class="text-nowrap">
+					<strong>{$currency.code|upper|escape}</strong>
+					{if $currency.is_active}<span class="badge rounded-pill text-bg-primary ms-1">{'Store currency'|adminT}</span>{/if}
+				</td>
+				<td>
+					<form method="post" class="d-flex flex-wrap gap-2 align-items-center">
+						<input type="hidden" name="currencyAction" value="1">
+						<input type="hidden" name="action" value="update">
+						<input type="hidden" name="code" value="{$currency.code|escape}">
+						<input type="hidden" name="token" value="{$adminToken|escape}">
+						<input type="text" name="label" class="form-control form-control-sm w-auto" value="{$currency.label|escape}" maxlength="64" aria-label="{'Name'|adminT}">
+						<input type="text" name="symbol" class="form-control form-control-sm w-auto" size="5" value="{$currency.symbol|escape}" maxlength="8" aria-label="{'Symbol'|adminT}">
+						<button type="submit" class="btn btn-sm btn-outline-dark">{'Save'|adminT}</button>
+					</form>
+				</td>
+				<td class="text-nowrap">{if $currency.rate > 0}{$currency.rate|string_format:'%.4f'} ₺{else}<span class="text-muted">{'Rate unavailable'|adminT}</span>{/if}</td>
+				<td class="text-end">
+					{if !$currency.is_active}
+					<div class="d-flex flex-wrap justify-content-end gap-2">
+						<form method="post">
+							<input type="hidden" name="currencyAction" value="1">
+							<input type="hidden" name="action" value="active">
+							<input type="hidden" name="code" value="{$currency.code|escape}">
+							<input type="hidden" name="token" value="{$adminToken|escape}">
+							<button type="submit" class="btn btn-sm btn-outline-primary">{'Set as store currency'|adminT}</button>
+						</form>
+						<form method="post" data-confirm-title="{'Delete'|adminT}" data-confirm-message="{'Remove this currency from the list?'|adminT}">
+							<input type="hidden" name="currencyAction" value="1">
+							<input type="hidden" name="action" value="remove">
+							<input type="hidden" name="code" value="{$currency.code|escape}">
+							<input type="hidden" name="token" value="{$adminToken|escape}">
+							<button type="submit" class="btn btn-sm btn-outline-danger">{'Delete'|adminT}</button>
+						</form>
+					</div>
+					{/if}
+				</td>
+			</tr>
+			{foreachelse}
+			<tr><td colspan="4" class="text-muted py-3">{'No records found.'|adminT}</td></tr>
+			{/foreach}
+			</tbody>
+		</table>
+	</div>
+</div>
+<a href="{$adminUrl}settings" class="settings-back-link">{'← Back to settings'|adminT}</a>

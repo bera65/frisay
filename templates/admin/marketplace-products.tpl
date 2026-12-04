@@ -1,123 +1,96 @@
-{include file='admin/marketplace/_nav.tpl'}
-
-<div class="admin-panel p-3">
-	<div class="mp-filter-card mb-3">
-		<div class="mp-filter-header">
-			<div>
-				<div class="mp-filter-title">
-					{include file='admin/partials/filter-funnel-icon.tpl'}
-					{'Filters'|adminT}
-				</div>
-				<div class="mp-filter-sub">{'Product name or barcode'|adminT}</div>
-			</div>
-		</div>
-		<form method="get" action="{$adminUrl}marketplace-products" id="mpProductsFilterForm">
-			<div class="row">
-				<div class="col-md-4 mb-3">
-					<label for="mp_prd_q">{'Search'|adminT}</label>
-					<input type="text" id="mp_prd_q" name="q" class="form-control form-control-sm" placeholder="{'Product name or barcode'|adminT}" value="{$searchQuery|escape}">
-				</div>
-				<div class="col-md-4 mb-3">
-					<label for="mp_prd_filter">{'Status'|adminT}</label>
-					<select id="mp_prd_filter" name="filter" class="form-select form-select-sm">
-						<option value="all"{if $linkFilter == 'all'} selected{/if}>{'All'|adminT}</option>
-						<option value="linked"{if $linkFilter == 'linked'} selected{/if}>{'Marketplace Products'|adminT}</option>
-						<option value="unlinked"{if $linkFilter == 'unlinked'} selected{/if}>{'Store Products'|adminT}</option>
-					</select>
-				</div>
-			</div>
-		</form>
-		<div class="mp-filter-actions">
-			<div class="mp-filter-actions__btns">
-				<button type="submit" form="mpProductsFilterForm" class="btn btn-warning">{'Filter'|adminT}</button>
-				<a href="{$productsUrl|escape}" class="btn btn-outline-secondary">{'Clean'|adminT}</a>
-			</div>
-			<div class="mp-filter-actions__right">
-				<button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#trendyolProductImportModal">{'Import Product'|adminT}</button>
-			</div>
+<div class="marketplace-admin mp-catalog-page">
+	{if $flash}<div class="alert alert-info py-2" role="status">{$flash|escape}</div>{/if}
+	<div class="admin-panel adm-products-toolbar mb-3">
+		<div class="adm-products-toolbar__left">
+			<button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#trendyolProductImportModal"><i data-lucide="download" aria-hidden="true"></i> {'Import Product'|adminT}</button>
 		</div>
 	</div>
 
-	{if !$catalogProducts|@count}
-	<p class="text-muted mb-0">{'Not found'|adminT}</p>
-	{else}
-	<div class="vstack gap-3 marketplace-catalog ty-marketplace-catalog">
-		{foreach $catalogProducts as $item}
-		{assign var=row value=$item.row}
-		<article class="mp-product-card" id="mp-item-{$row.id_product}" data-product-id="{$row.id_product}">
-			<div class="mp-product-card-main">
-				<div class="mp-product-media">
-					<img src="{$row.image_url|escape}" alt="" width="64" height="64">
-					<span class="mp-stock-badge">{$row.stock_formatted|default:$row.stock}</span>
-				</div>
-				<div class="mp-product-info">
-					<div class="mp-product-title-row">
-						<a class="mp-product-title" href="{$row.edit_url|escape}">{$row.product_name|escape}</a>
-						{if $row.has_variations}<span class="badge text-bg-info">Varyasyon</span>{/if}
-					</div>
-					<div class="mp-product-sub">
-						<span>[{$row.brand_name|escape}]</span>
-						{if $row.stock_code|default:'' != ''}
-						<span class="dot">·</span>
-						<span>{$row.stock_code|escape}</span>
-						{/if}
-					</div>
-					<div class="mp-product-cat">
-						{$row.category_name|escape}
-						{if $row.barcode|default:'' != ''}
-						<span class="dot">·</span>
-						{$row.barcode|escape}
-						{/if}
-					</div>
-					{if $row.variation_chips|@count}
-					<div class="mp-variant-chips">
-						{foreach $row.variation_chips as $chip}
-						<span class="mp-variant-chip">{$chip.label|escape} · {$chip.stock|escape}</span>
-						{/foreach}
-					</div>
-					{/if}
-				</div>
-				<div class="mp-product-side">
-					<div class="mp-product-metrics">
-						<span class="mp-metric-chip" title="Mağaza fiyatı">
-							<span class="mp-price-dot"></span>
-							<strong>{$row.price_formatted}</strong>
-							<small>KDV %{$row.vat|string_format:"%.0f"}</small>
-						</span>
-						<button type="button" class="mp-metric-chip quick-stock-btn" data-id="{$row.id_product}" data-name="{$row.product_name|escape}" data-stock="{$row.stock}" title="Stok güncelle">
-							<strong class="stock-display-val">{$row.stock_formatted|default:$row.stock}</strong>
-							<small>Adt</small>
-						</button>
-					</div>
-					<div class="mp-channel-shortcuts">
-						{foreach $marketplacePlatforms as $platform}
-						{if $platform.active && !$platform.settings_only}
-						{assign var=isOn value=0}
-						{if $platform.key == 'trendyol' && $row.ty_linked}{assign var=isOn value=1}{/if}
-						{if $platform.key == 'hepsiburada' && $row.hb_linked}{assign var=isOn value=1}{/if}
-						{if $platform.key == 'n11' && $row.n11_linked}{assign var=isOn value=1}{/if}
-						{if $platform.key == 'prestashop' && $row.ps_linked}{assign var=isOn value=1}{/if}
-						{if $platform.key == 'frisay' && $row.frisay_linked}{assign var=isOn value=1}{/if}
-						{assign var=modalTarget value='mp-modal-'|cat:$row.id_product}
-						{if $platform.key == 'hepsiburada'}{assign var=modalTarget value='mp-modal-hb-'|cat:$row.id_product}{/if}
-						{if $platform.key == 'n11'}{assign var=modalTarget value='mp-modal-n11-'|cat:$row.id_product}{/if}
-						{if $platform.key == 'prestashop'}{assign var=modalTarget value='mp-modal-ps-'|cat:$row.id_product}{/if}
-						{if $platform.key == 'frisay'}{assign var=modalTarget value='mp-modal-frisay-'|cat:$row.id_product}{/if}
-						<button type="button" class="mp-channel-shortcut{if $isOn} on{else} off{/if}" data-bs-toggle="modal" data-bs-target="#{$modalTarget}" title="{$platform.label|escape}">
-							<img src="{$domain}templates/admin/img/{$platform.key|escape}.png" alt="{$platform.label|escape}" width="28" height="28" onerror="var b=this.closest('button'); if(b) b.style.display='none';">
-						</button>
-						{/if}
-						{/foreach}
-					</div>
-				</div>
-				<div class="dropdown mp-product-main-menu">
-					<button type="button" class="btn btn-light btn-sm" data-bs-toggle="dropdown" aria-expanded="false" title="Ürün menüsü">⋯</button>
-					<ul class="dropdown-menu dropdown-menu-end">
-						<li><a class="dropdown-item" href="{$row.edit_url|escape}">Düzenle</a></li>
-					</ul>
-				</div>
+	<div class="admin-panel p-0">
+		<form method="get" action="{$productsUrl|escape}" class="adm-products-quick mp-catalog-filters" id="mpProductsFilterForm">
+			<input type="search" name="q" placeholder="{'Product name or barcode'|adminT}" aria-label="{'Product name or barcode'|adminT}" value="{$searchQuery|escape}">
+			<input type="search" name="stock_code" placeholder="{'Stock code'|adminT}" aria-label="{'Stock code'|adminT}" value="{$catalogFilters.stock_code|escape}">
+			<select name="category" aria-label="{'Category'|adminT}">
+				<option value="0">{'Category'|adminT}</option>
+				{foreach $categoryOptions as $cat}
+					<option value="{$cat.id_category}"{if $catalogFilters.category == $cat.id_category} selected{/if}>{if $cat.depth|default:0 > 0}{for $i=1 to $cat.depth}—{/for} {/if}{$cat.category_name|escape}</option>
+				{/foreach}
+			</select>
+			<select name="brand" aria-label="{'Brand'|adminT}">
+				<option value="0">{'Brand'|adminT}</option>
+				{foreach $brandOptions as $brand}
+					<option value="{$brand.id_brand}"{if $catalogFilters.brand == $brand.id_brand} selected{/if}>{$brand.brand_name|escape}</option>
+				{/foreach}
+			</select>
+			<select name="active" aria-label="{'Status'|adminT}">
+				<option value="-1">{'Status'|adminT}</option>
+				<option value="1"{if $catalogFilters.active == '1'} selected{/if}>{'Active'|adminT}</option>
+				<option value="0"{if $catalogFilters.active == '0'} selected{/if}>{'Inactive'|adminT}</option>
+			</select>
+			<select name="filter" aria-label="Pazaryeri bağlantısı">
+				<option value="all">Pazaryeri bağlantısı</option>
+				<option value="linked"{if $linkFilter == 'linked'} selected{/if}>{'Marketplace Products'|adminT}</option>
+				<option value="unlinked"{if $linkFilter == 'unlinked'} selected{/if}>{'Store Products'|adminT}</option>
+			</select>
+			<div class="d-flex gap-2">
+				<button type="submit" class="btn btn-primary">{'Filter'|adminT}</button>
+				<a href="{$productsUrl|escape}" class="btn btn-outline-secondary d-inline-flex align-items-center">{'Clean'|adminT}</a>
 			</div>
+		</form>
 
+		{function name=marketplaceMetricButton variation=0}
+			<button type="button" class="{if $variation}mp-variant-chip{else}mp-metric-chip{/if} js-mp-metric" data-field="{$field|escape}" data-label="{$label|escape}" data-value="{$value|escape}"{if $variation} data-variation="{$variation}"{/if} aria-label="{$label|escape} düzenle">
+				{if $variation}<span>{$label|escape} ·</span>{else}<small>{$label|escape}</small>{/if}
+				<span class="mp-metric-value{if $field == 'stock' && !$variation} stock-display-val{/if}">{$formatted|escape}</span>
+			</button>
+		{/function}
+
+	</div>
+	<div class="marketplace-catalog ty-marketplace-catalog vstack gap-3 mt-3">
+		{foreach $catalogProducts as $item}
+			{assign var=row value=$item.row}
+			<article class="mp-product-card mp-catalog-product" id="mp-item-{$row.id_product}" data-product-id="{$row.id_product}" data-product-name="{$row.product_name|escape}">
+				<div class="mp-product-card-main">
+					<div class="mp-product-media"><img src="{$row.image_url|escape}" alt="" width="80" height="80"></div>
+					<div class="mp-product-info">
+						<a class="mp-product-title" href="{$row.edit_url|escape}">{$row.product_name|escape}</a>
+						<div class="mp-product-sub">
+							{if $row.brand_name}<span>{$row.brand_name|escape}</span>{/if}
+							{if !$row.active}<span class="badge text-bg-secondary">{'Inactive'|adminT}</span>{/if}
+						</div>
+						<div class="mp-product-cat">
+							{if $row.category_name}<span>{$row.category_name|escape}</span>{/if}
+							{if $row.barcode && $row.barcode != $row.stock_code}<span>{$row.barcode|escape}</span>{/if}
+						</div>
+						{if $row.variation_chips|@count}
+							<div class="mp-variant-chips">
+								{foreach $row.variation_chips as $chip}
+									{marketplaceMetricButton field='stock' label=$chip.label formatted=$chip.stock_formatted value=$chip.stock variation=$chip.id}
+								{/foreach}
+							</div>
+						{/if}
+					</div>
+					<div class="mp-product-side">
+						{marketplaceMetricButton field='cost' label='Maliyet' formatted=$row.cost_formatted value=$row.cost}
+						{if $row.stock_code}<span class="mp-metric-chip" title="{'Stock code'|adminT}">{$row.stock_code|escape}</span>{/if}
+						{if $row.stock_editable}
+							{marketplaceMetricButton field='stock' label='Stok' formatted=$row.stock_formatted value=$row.stock}
+						{else}
+							<span class="mp-metric-chip"><small>Stok</small><strong class="stock-display-val">{$row.stock_formatted|escape}</strong></span>
+						{/if}
+						<a class="mp-metric-chip mp-catalog-edit" href="{$row.edit_url|escape}"><i data-lucide="pencil" aria-hidden="true"></i> {'Edit'|adminT}</a>
+						<p class="w-100 text-end">
+						{foreach $row.panels as $key => $panel}
+						<button type="button" class="mp-channel-shortcut{if $panel.linked} on{else} off{/if}" data-bs-toggle="modal" data-bs-target="#{$panel.id|escape}" title="{$panel.label|escape}">
+							<img src="{$domain}templates/admin/img/{$key|escape}.png" alt="" width="28" height="28" onerror="this.style.display='none';this.nextElementSibling.hidden=false;">
+							<span hidden>{$panel.label|escape}</span>
+						</button>
+						{/foreach}
+						</p>
+					</div>
+				</div>
+				<div class="mp-catalog-channels">
+					
 			<div class="mp-product-listings">
 			{if $row.listings|@count}
 				{foreach $row.listings as $listing}
@@ -133,131 +106,89 @@
 						{else}
 						<span class="mp-sale-dot off" title="Bağlı"></span>
 						{/if}
-						<button type="button" class="mp-listing-price" data-bs-toggle="modal" data-bs-target="#{$listing.modal_id}">{$listing.price_formatted|escape}</button>
+						{if $listing.modal_id}<button type="button" class="mp-listing-price" data-bs-toggle="modal" data-bs-target="#{$listing.modal_id|escape}">{$listing.price_formatted|escape}</button>{else}<span>{$listing.price_formatted|escape}</span>{/if}
 						<div class="dropdown ms-auto">
-							<button type="button" class="btn btn-sm btn-light py-0 px-2" data-bs-toggle="dropdown" aria-expanded="false">⋯</button>
+							<button type="button" class="btn btn-sm btn-light py-0 px-2" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{$listing.label|escape} işlemleri"><i data-lucide="ellipsis" aria-hidden="true"></i></button>
 							<ul class="dropdown-menu dropdown-menu-end mp-listing-menu">
-								<li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#{$listing.modal_id}">Düzenle</button></li>
+								{if $listing.modal_id}<li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#{$listing.modal_id|escape}"><i data-lucide="pencil" aria-hidden="true"></i> Düzenle</button></li>{/if}
 								{if $listing.platform == 'trendyol'}
 								{if $listing.status == 'paused'}
-								<li><button type="button" class="dropdown-item js-listing-sale-toggle" data-paused="0">Satışa başlat</button></li>
+								<li><button type="button" class="dropdown-item js-listing-sale-toggle" data-paused="0"><i data-lucide="play" aria-hidden="true"></i> Satışa başlat</button></li>
 								{else}
-								<li><button type="button" class="dropdown-item js-listing-sale-toggle" data-paused="1">Satışa durdur</button></li>
+								<li><button type="button" class="dropdown-item js-listing-sale-toggle" data-paused="1"><i data-lucide="pause" aria-hidden="true"></i> Satışa durdur</button></li>
 								{/if}
-								<li><button type="button" class="dropdown-item js-listing-stock"{if $row.has_variations} data-variants="1"{/if}>{if $row.has_variations}Varyasyon stoklarını gönder{else}Stok güncelle{/if}</button></li>
-								<li><button type="button" class="dropdown-item js-listing-refresh">Güncel durum al</button></li>
+								{if $row.has_variations || $row.stock_editable}<li><button type="button" class="dropdown-item js-listing-stock"{if $row.has_variations} data-variants="1"{/if}><i data-lucide="package" aria-hidden="true"></i> {if $row.has_variations}Varyasyon stoklarını gönder{else}Stok güncelle{/if}</button></li>{/if}
+								<li><button type="button" class="dropdown-item js-listing-refresh"><i data-lucide="refresh-cw" aria-hidden="true"></i> Güncel durum al</button></li>
 								{if $listing.product_url}
-								<li><a class="dropdown-item" href="{$listing.product_url|escape}" target="_blank" rel="noopener">Pazaryerinde aç</a></li>
+								<li><a class="dropdown-item" href="{$listing.product_url|escape}" target="_blank" rel="noopener"><i data-lucide="external-link" aria-hidden="true"></i> Pazaryerinde aç</a></li>
 								{else}
-								<li><button type="button" class="dropdown-item js-listing-open">Pazaryerinde aç</button></li>
+								<li><button type="button" class="dropdown-item js-listing-open"><i data-lucide="external-link" aria-hidden="true"></i> Pazaryerinde aç</button></li>
+								{/if}
+								{else}
+								{if $row.has_variations || $row.stock_editable}<li><button type="button" class="dropdown-item js-listing-stock"><i data-lucide="package" aria-hidden="true"></i> Stok güncelle</button></li>{/if}
 								{/if}
 								<li><hr class="dropdown-divider"></li>
-								<li><button type="button" class="dropdown-item text-danger js-listing-unlink">Bağlantıyı sil</button></li>
-								{else}
-								<li><button type="button" class="dropdown-item js-listing-stock">Stok güncelle</button></li>
-								<li><hr class="dropdown-divider"></li>
-								<li><button type="button" class="dropdown-item text-danger js-listing-unlink">Bağlantıyı sil</button></li>
-								{/if}
+								<li><button type="button" class="dropdown-item text-danger js-listing-unlink"><i data-lucide="unlink" aria-hidden="true"></i> Bağlantıyı sil</button></li>
 							</ul>
 						</div>
 					</div>
 					<div class="mp-listing-row2">
 						<span class="mp-listing-store">{$listing.label|escape}</span>
-						{if $listing.profit_pct !== null}
-						<span class="mp-listing-profit{if $listing.profit_pct < 0} is-neg{else} is-pos{/if}">%{$listing.profit_pct|escape} kârlılık</span>
-						{/if}
 					</div>
 				</div>
 				{/foreach}
 			{else}
-				<div class="mp-listing-empty">Henüz pazaryeri bağlantısı yok. Sağdaki kanal ikonlarından gönder / bağla.</div>
+				<div class="mp-listing-empty">Pazaryeri bağlantısı yok</div>
 			{/if}
 			</div>
-		</article>
-		<div class="modal fade" id="mp-modal-{$row.id_product}" tabindex="-1" aria-hidden="true">
-			<div class="modal-dialog modal-lg modal-dialog-scrollable">
-				<div class="modal-content">
-					<div class="modal-header"><div><h5 class="modal-title">{'Trendyol Connect'|adminT}</h5><div class="small text-muted">{$row.product_name|escape}</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-					<div class="modal-body">{$item.panel_html nofilter}</div>
 				</div>
-			</div>
-		</div>
-		<div class="modal fade" id="mp-modal-hb-{$row.id_product}" tabindex="-1" aria-hidden="true">
+			</article>
+		{foreachelse}
+			<div class="admin-panel p-3 text-muted">{'No records found.'|adminT}</div>
+		{/foreach}
+	</div>
+
+	{foreach $catalogProducts as $item}
+		{assign var=row value=$item.row}
+
+		{foreach $row.panels as $panel}
+		<div class="modal fade" id="{$panel.id|escape}" tabindex="-1" aria-hidden="true">
 			<div class="modal-dialog modal-lg modal-dialog-scrollable">
 				<div class="modal-content">
-					<div class="modal-header"><div><h5 class="modal-title">Hepsiburada Bağlantı</h5><div class="small text-muted">{$row.product_name|escape}</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-					<div class="modal-body">{$item.panel_html_hb nofilter}</div>
-				</div>
-			</div>
-		</div>
-		<div class="modal fade" id="mp-modal-n11-{$row.id_product}" tabindex="-1" aria-hidden="true">
-			<div class="modal-dialog modal-lg modal-dialog-scrollable">
-				<div class="modal-content">
-					<div class="modal-header"><div><h5 class="modal-title">N11 Bağlantı</h5><div class="small text-muted">{$row.product_name|escape}</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-					<div class="modal-body">{$item.panel_html_n11 nofilter}</div>
-				</div>
-			</div>
-		</div>
-		<div class="modal fade" id="mp-modal-ps-{$row.id_product}" tabindex="-1" aria-hidden="true">
-			<div class="modal-dialog modal-lg modal-dialog-scrollable">
-				<div class="modal-content">
-					<div class="modal-header"><div><h5 class="modal-title">PrestaShop Bağlantı</h5><div class="small text-muted">{$row.product_name|escape}</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-					<div class="modal-body">{$item.panel_html_ps nofilter}</div>
-				</div>
-			</div>
-		</div>
-		<div class="modal fade" id="mp-modal-frisay-{$row.id_product}" tabindex="-1" aria-hidden="true">
-			<div class="modal-dialog modal-lg modal-dialog-scrollable">
-				<div class="modal-content">
-					<div class="modal-header"><div><h5 class="modal-title">FriSay Bağlantı</h5><div class="small text-muted">{$row.product_name|escape}</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-					<div class="modal-body">{$item.panel_html_frisay nofilter}</div>
+					<div class="modal-header"><div><h5 class="modal-title">{$panel.label|escape}</h5><div class="small text-muted">{$row.product_name|escape}</div></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+					<div class="modal-body">{$panel.html nofilter}</div>
 				</div>
 			</div>
 		</div>
 		{/foreach}
-	</div>
-	{/if}
-</div>
+	{/foreach}
 
-<div class="modal fade" id="quickStockModal" tabindex="-1">
-	<div class="modal-dialog modal-dialog-centered">
-		<div class="modal-content border-0 shadow">
-			<form id="quickStockForm">
+	<div class="modal fade" id="mpMetricModal" tabindex="-1" aria-labelledby="mpMetricTitle" aria-hidden="true">
+		<div class="modal-dialog modal-dialog-centered modal-sm">
+			<form class="modal-content" id="mpMetricForm">
 				<div class="modal-header">
 					<div>
-						<h5 class="modal-title mb-0">{'Edit Stock Quantity'|adminT}</h5>
-						<small class="text-muted quick-stock-product-name"></small>
+						<h5 class="modal-title" id="mpMetricTitle"></h5>
+						<div id="mpMetricProduct" class="small text-muted"></div>
 					</div>
-					<button class="btn-close" data-bs-dismiss="modal"></button>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
 				</div>
 				<div class="modal-body">
-					<input type="hidden" name="id_product" id="qs_id_product">
-					<div class="row align-items-center mb-4">
-						<label class="col-4 col-form-label fw-semibold">
-							{'Stock Quantity'|adminT}
-							<span class="text-danger">*</span>
-						</label>
-						<div class="col-8">
-							<input id="qs_stock" name="stock" type="number" min="0" class="form-control" required>
-						</div>
+					<label id="mpMetricLabel" class="form-label" for="mpMetricValue"></label>
+					<input id="mpMetricValue" name="value" type="text" inputmode="decimal" class="form-control" required>
+					<div id="mpMetricSync" class="form-check mt-3" hidden>
+						<input type="checkbox" class="form-check-input" name="sync_marketplaces" id="mpMetricSyncInput" checked>
+						<label class="form-check-label" for="mpMetricSyncInput">Stoğu pazaryerlerine gönder</label>
 					</div>
-					<div class="form-check form-switch fs-6">
-						<input class="form-check-input" type="checkbox" id="qs_sync" name="sync_marketplaces" value="1" checked>
-						<label class="form-check-label" for="qs_sync">{'Update marketplace stocks after saving'|adminT}</label>
-					</div>
-					<div class="qs-msg mt-3 small"></div>
+					<div class="mp-metric-status small mt-2" role="status"></div>
 				</div>
 				<div class="modal-footer">
-					<button class="btn btn-light" data-bs-dismiss="modal" type="button">{'Cancel'|adminT}</button>
-					<button class="btn btn-primary id-qs-submit-btn" type="submit">
-						<span class="spinner-border spinner-border-sm me-2 d-none qs-spinner"></span>
-						{'Save'|adminT}
-					</button>
+					<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Vazgeç</button>
+					<button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
 				</div>
 			</form>
 		</div>
 	</div>
-</div>
 
 {if $pagination.total_pages > 1}
 <div class="mt-3">
@@ -287,4 +218,4 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
-{include file='admin/marketplace/_close.tpl'}
+</div>

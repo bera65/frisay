@@ -11,7 +11,7 @@ class BulkPricingModule extends ModuleBase
 {
 	public string $name = 'bulk-pricing';
 	public string $title = 'Toplu Fiyat Güncelleme';
-	public string $version = '1.3.0';
+	public string $version = '1.4.0';
 	public string $description = 'Kategori/marka/fiyat aralığı filtresi, kar dilimli formül veya Excel ile alış / satış fiyatlarını toplu güncelleme';
 	public string $author = 'FShop';
 
@@ -28,6 +28,10 @@ class BulkPricingModule extends ModuleBase
 	public function uninstall(): bool
 	{
 		return true;
+	}
+	public function boot(): void
+	{
+		$this->registerAdminMenuLink('Bulk Price', 'bulk', 88);
 	}
 
 	public function adminPage(): void

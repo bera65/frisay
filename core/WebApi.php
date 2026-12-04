@@ -134,9 +134,13 @@ class WebApi
 			$base = rtrim((string) Settings::get('FOLDER'), '/');
 			$prefix = $base . '/api/v1/';
 
-			if (strpos($uri, $prefix) !== false) {
+			if ($base !== '' && strpos($uri, $prefix) !== false) {
 				$path = substr($uri, strpos($uri, $prefix) + strlen($prefix));
 				$path = strtok($path, '?') ?: '';
+			}
+
+			if ($path === '' && preg_match('#/api/v1/?([^?]*)\??#i', $uri, $matches)) {
+				$path = trim((string) ($matches[1] ?? ''), '/');
 			}
 		}
 

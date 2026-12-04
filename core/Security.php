@@ -99,57 +99,120 @@ class Security
 
 	public static function isSafeOutboundUrl(string $url): bool
 	{
-		$url = trim($url);
+		return self::resolveOutboundUrl(trim($url)) !== null;
+	}
 
-		if ($url === '' || !filter_var($url, FILTER_VALIDATE_URL)) {
-			return false;
+	private static function resolveOutboundUrl(string $url): ?array
+	{
+		$parts = filter_var($url, FILTER_VALIDATE_URL) ? parse_url($url) : false;
+		if (!$parts || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+			|| isset($parts['user']) || isset($parts['pass']) || preg_match('/[\\\\\x00-\x20\x7f]/', $url)) {
+			return null;
 		}
 
-		$scheme = strtolower((string) (parse_url($url, PHP_URL_SCHEME) ?? ''));
-
-		if (!in_array($scheme, ['http', 'https'], true)) {
-			return false;
+		$host = trim(strtolower($parts['host'] ?? ''), '[]');
+		$port = $parts['port'] ?? (strtolower($parts['scheme']) === 'https' ? 443 : 80);
+		if ($port < 1 || $port > 65535) {
+			return null;
 		}
-
-		$host = strtolower((string) (parse_url($url, PHP_URL_HOST) ?? ''));
-
-		if ($host === '') {
-			return false;
-		}
-
-		if (in_array($host, ['localhost', '127.0.0.1', '::1', '0.0.0.0'], true)) {
-			return false;
-		}
-
-		$ips = [];
 
 		if (filter_var($host, FILTER_VALIDATE_IP)) {
-			$ips[] = $host;
-		} else {
-			$records = @dns_get_record($host, DNS_A + DNS_AAAA);
-
-			if (empty($records)) {
-				return false;
-			}
-
-			foreach ($records as $record) {
-				if (!empty($record['ip'])) {
-					$ips[] = $record['ip'];
-				}
-
-				if (!empty($record['ipv6'])) {
-					$ips[] = $record['ipv6'];
-				}
-			}
+			return self::isBlockedOutboundIp($host) ? null : ['resolve' => []];
 		}
 
-		foreach ($ips as $ip) {
+		if (!filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+			|| !preg_match('/\.[a-z][a-z0-9-]*\.?$/iD', $host)) {
+			return null;
+		}
+
+		$addresses = [];
+		foreach (@dns_get_record($host, DNS_A | DNS_AAAA) ?: [] as $record) {
+			$ip = $record['ip'] ?? $record['ipv6'] ?? null;
+			if ($ip === null) {
+				continue;
+			}
+
 			if (self::isBlockedOutboundIp($ip)) {
-				return false;
+				return null;
 			}
+			$addresses[] = strpos($ip, ':') !== false ? '[' . $ip . ']' : $ip;
 		}
 
-		return true;
+		if ($addresses === []) {
+			return null;
+		}
+
+		return ['resolve' => [$host . ':' . $port . ':' . implode(',', array_unique($addresses))]];
+	}
+
+	public static function fetchOutboundUrl(string $url, string $userAgent, int $timeout, int $connectTimeout, ?int $maxBytes = null): array
+	{
+		if (!function_exists('curl_init')) {
+			return ['message' => 'cURL eklentisi gerekli'];
+		}
+
+		$deadline = microtime(true) + $timeout;
+		$url = trim($url);
+		for ($hop = 0; $hop <= 3; $hop++) {
+			$target = self::resolveOutboundUrl($url);
+			if ($target === null) {
+				return ['message' => 'URL güvenlik kontrolünden geçemedi'];
+			}
+
+			$remaining = (int) (($deadline - microtime(true)) * 1000);
+			if ($remaining <= 0) {
+				return ['message' => 'İndirme zaman aşımına uğradı'];
+			}
+
+			$body = '';
+			$tooLarge = false;
+			$handle = curl_init($url);
+			if ($handle === false) {
+				return ['message' => 'İndirme bağlantısı başlatılamadı'];
+			}
+			$configured = curl_setopt_array($handle, [
+				CURLOPT_RESOLVE => $target['resolve'],
+				CURLOPT_PROXY => '',
+				CURLOPT_FOLLOWLOCATION => false,
+				CURLOPT_CONNECTTIMEOUT_MS => min($remaining, $connectTimeout * 1000),
+				CURLOPT_TIMEOUT_MS => $remaining,
+				CURLOPT_SSL_VERIFYPEER => true,
+				CURLOPT_SSL_VERIFYHOST => 2,
+				CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+				CURLOPT_USERAGENT => $userAgent,
+				CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body, &$tooLarge, $maxBytes): int {
+					$length = strlen($chunk);
+					if ($maxBytes !== null && strlen($body) + $length > $maxBytes) {
+						$tooLarge = true;
+						return 0;
+					}
+					$body .= $chunk;
+					return $length;
+				},
+			]);
+			$ok = $configured && curl_exec($handle);
+			$status = (int) curl_getinfo($handle, CURLINFO_HTTP_CODE);
+			$redirect = (string) curl_getinfo($handle, CURLINFO_REDIRECT_URL);
+			curl_close($handle);
+
+			if ($tooLarge) {
+				return ['message' => 'Dosya indirme boyutu sınırını aşıyor'];
+			}
+			if (!$ok) {
+				return ['message' => 'Dosya indirilemedi'];
+			}
+			if ($redirect !== '' && in_array($status, [301, 302, 303, 307, 308], true)) {
+				$url = $redirect;
+				continue;
+			}
+			if ($status < 200 || $status >= 300) {
+				return ['message' => 'Dosya indirilemedi (HTTP ' . $status . ')'];
+			}
+
+			return ['body' => $body];
+		}
+
+		return ['message' => 'İndirme yönlendirme sınırını aşıyor'];
 	}
 
 	private const HTML_ALLOW_TAGS = [
@@ -518,7 +581,8 @@ class Security
 	public static function isBlockedOutboundIp(string $ip): bool
 	{
 		if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-			return filter_var(
+			$octets = array_map('intval', explode('.', $ip));
+			return $octets[0] >= 224 || ($octets[0] === 100 && ($octets[1] & 0xc0) === 64) || filter_var(
 				$ip,
 				FILTER_VALIDATE_IP,
 				FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
@@ -535,35 +599,10 @@ class Security
 			return true;
 		}
 
-		if ($packed === inet_pton('::1')) {
-			return true;
-		}
-
-		// IPv4-mapped IPv6 (::ffff:127.0.0.1) and IPv4-compatible (::127.0.0.1)
-		if (strlen($packed) === 16) {
-			$prefixMapped = "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff";
-			$prefixCompat = "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
-
-			if (substr($packed, 0, 12) === $prefixMapped || substr($packed, 0, 12) === $prefixCompat) {
-				$v4 = inet_ntop(substr($packed, 12));
-
-				if (is_string($v4) && $v4 !== '::' && self::isBlockedOutboundIp($v4)) {
-					return true;
-				}
-			}
-		}
-
-		$first = ord($packed[0]);
-
-		if (($first & 0xfe) === 0xfc) {
-			return true;
-		}
-
-		if ($first === 0xfe && (ord($packed[1]) & 0xc0) === 0x80) {
-			return true;
-		}
-
-		return false;
+		return (ord($packed[0]) & 0xe0) !== 0x20
+			|| substr($packed, 0, 2) === "\x20\x02"
+			|| substr($packed, 0, 4) === "\x20\x01\x00\x00"
+			|| filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
 	}
 
 	public static function sanitizeSvg(string $content): ?string
@@ -700,23 +739,39 @@ class Security
 			return true;
 		}
 
-		// Payment / module webhooks (bank POST back).
-		$uri = str_replace('\\', '/', (string) ($_SERVER['REQUEST_URI'] ?? ''));
+		if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'POST') {
+			return false;
+		}
 
-		if (preg_match('#/api/module\.php(\?|$)#', $script) || preg_match('#/api/module\.php(\?|$)#', $uri)) {
-			$webhookActions = ['callback', 'notify', 'webhook', 'ipn', 'return', '3d-return', '3dreturn'];
-			$queryAction = strtolower(trim((string) ($_GET['action'] ?? '')));
-
-			if (in_array($action, $webhookActions, true) || in_array($queryAction, $webhookActions, true)) {
-				return true;
+		if (preg_match('#/api/module\.php$#D', $script)) {
+			$module = Tools::getValue('m');
+			$moduleAction = Tools::getValue('action');
+			if (!is_string($module) || !is_string($moduleAction)) {
+				return false;
 			}
+
+			$webhooks = [
+				'paytr' => ['callback'],
+				'iyzico' => ['callback', 'webhook'],
+				'parampos' => ['callback'],
+				'esnekpos' => ['callback'],
+				'kuveytturk' => ['callback'],
+				'tami' => ['callback'],
+				'basitkargo' => ['webhook'],
+				'shipink' => ['webhook'],
+			];
+
+			return in_array(trim($moduleAction), $webhooks[trim($module)] ?? [], true);
 		}
 
-		if (preg_match('#/(iyzico-callback|paytr-callback|parampos-callback|esnekpos-callback|kuveytturk-callback|tami-callback)(/|\?|$)#i', $uri)) {
-			return true;
+		$entryPoint = realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? ''));
+		if ($entryPoint !== realpath(dirname(__DIR__) . '/index.php')) {
+			return false;
 		}
 
-		return false;
+		$container = Tools::getValue('container');
+		return is_string($container) && self::sanitizeContainerSlug($container) === 'iyzico-callback'
+			&& Seo::resolvePageContainer('iyzico-callback') === '';
 	}
 
 	public static function validateCsrf(string $scope = 'front'): bool

@@ -14,36 +14,16 @@
 	{/if}
 	<link rel="icon" type="image/x-icon" href="{$domain}img/faviconAdmin.ico">
 </head>
-<body class="admin-login-body">
-<div class="admin-login-stage">
-	<div class="admin-login-stage__glow admin-login-stage__glow--a" aria-hidden="true"></div>
-	<div class="admin-login-stage__glow admin-login-stage__glow--b" aria-hidden="true"></div>
-	<div class="admin-login-stage__grid" aria-hidden="true"></div>
+<body class="admin-login-body admin-login-body--split">
+<div class="admin-login-shell">
+{include file='admin/partials/login-showcase.tpl'}
 
-	<main class="admin-login-center">
-		<div class="admin-login-card">
-			<div class="admin-login-card__top">
-				<div class="admin-login-brand">
-					<img src="{$adminLogoUrl|escape}?v={$smarty.now}" alt="{$siteName|escape}">
-					<div class="admin-login-brand__text">
-						<span class="admin-login-brand__name">{$siteName|escape}</span>
-						<span class="admin-login-brand__tag">{'Admin Panel'|adminT}</span>
-					</div>
-				</div>
-				<div class="dropdown admin-login-lang">
-					<button class="btn admin-login-lang__btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-						{if $adminLangSwitcher|@count}{foreach $adminLangSwitcher as $l}{if $l.active}{$l.label|escape}{/if}{/foreach}{else}TR{/if}
-					</button>
-					<ul class="dropdown-menu dropdown-menu-end shadow-sm">
-						{foreach $adminLangSwitcher as $langItem}
-						<li><a class="dropdown-item{if $langItem.active} active{/if}" href="{$langItem.url|escape}">{$langItem.label|escape}</a></li>
-						{/foreach}
-					</ul>
-				</div>
-			</div>
+	<section class="admin-login-main">
+{include file='admin/partials/login-auth-toolbar.tpl'}
 
-			<header class="admin-login-card__head">
-				<h1>{'Welcome back'|adminT}</h1>
+		<div class="admin-login-panel">
+			<header class="admin-login-panel__head">
+				<h2>{'Welcome back'|adminT}</h2>
 				<p>{'Sign in to the admin panel'|adminT}</p>
 			</header>
 
@@ -57,14 +37,23 @@
 
 				<div class="admin-login-field">
 					<label class="form-label" for="adminLoginEmail">{'Email'|adminT}</label>
-					<input type="email" name="email" id="adminLoginEmail" class="form-control admin-login-input" required autofocus placeholder="admin@ornek.com" autocomplete="username">
+					<div class="admin-login-input-wrap">
+						<span class="admin-login-input-wrap__icon" aria-hidden="true">
+							<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+						</span>
+						<input type="email" name="email" id="adminLoginEmail" class="form-control admin-login-input" required autofocus placeholder="admin@ornek.com" autocomplete="username">
+					</div>
 				</div>
+
 				<div class="admin-login-field">
 					<div class="admin-login-field__label-row">
 						<label class="form-label" for="adminLoginPassword">{'Password'|adminT}</label>
 						<a class="admin-login-forgot" href="{$adminUrl}forgot-password">{'Forgot password?'|adminT}</a>
 					</div>
-					<div class="admin-login-password">
+					<div class="admin-login-input-wrap admin-login-password">
+						<span class="admin-login-input-wrap__icon" aria-hidden="true">
+							<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+						</span>
 						<input type="password" name="password" id="adminLoginPassword" class="form-control admin-login-input" required placeholder="••••••••" autocomplete="current-password">
 						<button type="button" class="admin-login-password__toggle" id="adminLoginTogglePass" aria-label="{'Show password'|adminT}" data-show-label="{'Show password'|adminT}" data-hide-label="{'Hide password'|adminT}">
 							<svg class="icon-show" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -72,12 +61,17 @@
 						</button>
 					</div>
 				</div>
+
 				{if $recaptchaAdminLogin}
 				<div class="admin-login-field">
 					{$recaptchaAdminLogin nofilter}
 				</div>
 				{/if}
-				<button type="submit" class="btn btn-admin-primary admin-login-submit w-100">{'Sign In'|adminT}</button>
+
+				<button type="submit" class="btn btn-admin-primary admin-login-submit w-100">
+					{'Sign In'|adminT}
+					<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+				</button>
 			</form>
 
 			<p class="admin-login-back">
@@ -85,8 +79,8 @@
 			</p>
 		</div>
 
-		<p class="admin-login-copy">&copy; {$year|escape} {$siteName|escape}</p>
-	</main>
+{include file='admin/partials/login-auth-foot.tpl'}
+	</section>
 </div>
 <script src="{$domain}templates/admin/js/popper.min.js"></script>
 <script src="{$domain}templates/admin/js/bootstrap.min.js"></script>

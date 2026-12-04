@@ -16,7 +16,7 @@ class SliderModule extends ModuleBase
 
 	public array $displayHooks = [
 		'home_slider' => 'Ana sayfa üst slayt (hero)',
-		'home_promo_slider' => 'Ana sayfa kampanya slaytı (2\'li)',
+		'home_promo_slider' => 'Ana sayfa kampanya slaytı',
 	];
 
 	public array $defaultDisplayHooks = ['home_slider', 'home_promo_slider'];
@@ -61,6 +61,9 @@ class SliderModule extends ModuleBase
 			if (hash_equals($adminToken, $postToken)) {
 				Settings::set('SLIDER_PROMO_TITLE', trim((string) Tools::getValue('promo_title')));
 				Settings::set('SLIDER_PROMO_HIDE_TITLE', Tools::getValue('promo_hide_title') ? '1' : '0');
+				$columns = (int) Tools::getValue('promo_columns');
+				Settings::set('SLIDER_PROMO_COLUMNS', $columns === 2 ? '2' : '3');
+				Settings::set('SLIDER_PROMO_LAYOUT', Tools::getValue('promo_layout') === 'slider' ? 'slider' : 'grid');
 				$flash = 'Ayarlar kaydedildi';
 			} else {
 				$flash = 'Geçersiz istek';
@@ -121,6 +124,8 @@ class SliderModule extends ModuleBase
 			'editSlide' => $editSlide,
 			'promoTitle' => Settings::get('SLIDER_PROMO_TITLE') ?: 'En Avantajlı Fırsatlar',
 			'promoHideTitle' => Settings::get('SLIDER_PROMO_HIDE_TITLE') === '1',
+			'promoColumns' => self::promoColumns(),
+			'promoLayout' => self::promoLayout(),
 			'flash' => $flash,
 		]);
 	}
@@ -152,6 +157,8 @@ class SliderModule extends ModuleBase
 				'slides' => $slides,
 				'promoTitle' => Settings::get('SLIDER_PROMO_TITLE') ?: 'En Avantajlı Fırsatlar',
 				'promoHideTitle' => Settings::get('SLIDER_PROMO_HIDE_TITLE') === '1',
+				'promoColumns' => self::promoColumns(),
+				'promoLayout' => self::promoLayout(),
 			]);
 
 			return $html !== '' ? $html : null;
@@ -165,8 +172,18 @@ class SliderModule extends ModuleBase
 	{
 		return [
 			'hero' => 'Üst Slayt (Hero)',
-			'promo' => 'Kampanya Slaytı (2\'li)',
+			'promo' => 'Kampanya Slaytı',
 		];
+	}
+
+	public static function promoColumns(): int
+	{
+		return Settings::get('SLIDER_PROMO_COLUMNS') === '2' ? 2 : 3;
+	}
+
+	public static function promoLayout(): string
+	{
+		return Settings::get('SLIDER_PROMO_LAYOUT') === 'slider' ? 'slider' : 'grid';
 	}
 
 	public static function normalizeGroup(string $group): string
@@ -365,9 +382,10 @@ class SliderModule extends ModuleBase
 			return self::fail('Görsel klasörü oluşturulamadı');
 		}
 
-		$filename = 'slide_' . ($idSlide > 0 ? $idSlide : time()) . '_' . bin2hex(random_bytes(4)) . '.jpg';
+		$imageExt = ImageWebp::canEncode() ? 'webp' : 'jpg';
+		$filename = 'slide_' . ($idSlide > 0 ? $idSlide : time()) . '_' . bin2hex(random_bytes(4)) . '.' . $imageExt;
 		$dest = $dir . '/' . $filename;
-		$source = imagecreatefromstring(file_get_contents($file['tmp_name']));
+		$source = ImageWebp::createFromBinary((string) file_get_contents($file['tmp_name']));
 
 		if (!$source) {
 			return self::fail('Görsel işlenemedi');
@@ -385,7 +403,12 @@ class SliderModule extends ModuleBase
 			$source = $resized;
 		}
 
-		imagejpeg($source, $dest, 88);
+		if (!ImageWebp::saveToPath($source, $dest)) {
+			imagedestroy($source);
+
+			return self::fail('Görsel kaydedilemedi');
+		}
+
 		imagedestroy($source);
 
 		return [

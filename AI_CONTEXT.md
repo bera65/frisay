@@ -100,6 +100,14 @@ HTTP isteği
 
 ## Templates
 
+### Ortak satın alma bileşenleri
+
+Default ve Mimoza temaları `templates/shared/storefront/` bileşenlerini kullanır. Ürün şablonunda `product-controls.tpl`, `product-quantity.tpl` ve `product-personalization.tpl` dosyalarını Smarty `include` ile çağırın. Sepet için `cart.tpl` ve `cart-panel.tpl`, ödeme için `checkout.tpl` kullanılabilir. Sepet sayfasına ürün önerileri için `cartProductListTemplate` olarak kendi şablonunuzu verin.
+
+`scripts.tpl` bileşenini jQuery ve sayfanın `domain`, `cartApiUrl`, `csrfToken` ayarlarından sonra ekleyin. Ödeme ve hesap sayfalarında `templates/shared/js/account.js` dosyasını ayrıca yükleyin. Temanın ürün galerisi, hediye kartı ve diğer görsel davranışları temada kalır.
+
+Kendi HTML'inizi kullanıyorsanız ürün alım düğmelerinde `.addtocart`, `data-id` ve gerekiyorsa `requires-variation`, `requires-options` ve `data-buynow` işaretlerini koruyun. Seçenek ve varyant kontrolleri için ortak şablonlardaki kimlikleri ve `data-*` alanlarını örnek alın. Kişiselleştirme alanlarını `#productPersonalization[data-product]` içinde `personalizations[id]` ve görsel için `personalization_files[id]` adlarıyla gönderin. Sepet satırı işlemleri `data-cart-key` ile doğru varyant ve kişiselleştirme satırını tanır.
+
 | Tema | Yol | Kullanım |
 |------|-----|----------|
 | Mağaza | `templates/default/` | `Page::add('home', …)` |

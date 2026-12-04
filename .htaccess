@@ -25,7 +25,7 @@
 </IfModule>
 
 RewriteEngine On
-RewriteBase /
+RewriteBase /fshop/
 
 # PrestaShop / Prapazar HTTP Basic (mod_fcgid Authorization başlığını PHP'ye geçirir)
 <IfModule mod_authz_core.c>
@@ -37,6 +37,7 @@ RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 # Sensitive paths / VCS — never serve from docroot
 RewriteRule ^\.git(/|$) - [F,L]
 RewriteRule ^\.svn(/|$) - [F,L]
+RewriteRule ^cache/assets/css/next-[a-f0-9]{16}\.css$ - [L]
 RewriteRule ^(logs|upgrade|cache|backups|config|core|container|storage|lang|tools)(/|$) - [F,L]
 RewriteRule ^install/.*\.sql$ - [F,L]
 RewriteRule ^modules/.*\.php$ - [F,L]
@@ -86,6 +87,11 @@ RewriteRule ^blog/kategori/(.+)-([0-9]+)/?$ index.php?container=blog&cat_slug=$1
 
 # 5a. Blog yazı (ürün kuralından önce — /blog/slug-id ürün gibi eşleşmesin)
 RewriteRule ^blog/(.+)-([0-9]+)/?$ index.php?container=blog-post&slug=$1&id=$2 [L,QSA,NC]
+
+# BEGIN FSHOP_LANG
+RewriteRule ^(en)/?$ index.php?container=home&url_lang=$1 [L,QSA]
+RewriteRule ^(en)/(?!admin(?:/|$)|api(?:/|$)|img/|templates/|modules/|install/)(.*)$ $2?url_lang=$1 [QSA,L]
+# END FSHOP_LANG
 
 # 5. Ürün linki
 RewriteRule ^([a-zA-Z0-9-]+)/(.+)-([0-9]+)$ index.php?container=product&category=$1&slug=$2&id=$3 [L,QSA,NC]

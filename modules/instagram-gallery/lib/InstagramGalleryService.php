@@ -292,7 +292,7 @@ class InstagramGalleryService
 	/** @return array{success: bool, message: string, file?: string} */
 	public static function saveImageBytes(string $bytes): array
 	{
-		$source = @imagecreatefromstring($bytes);
+		$source = ImageWebp::createFromBinary($bytes);
 
 		if (!$source) {
 			return self::fail('Geçerli bir görsel dosyası değil');
@@ -306,7 +306,8 @@ class InstagramGalleryService
 			return self::fail('Görsel klasörü oluşturulamadı');
 		}
 
-		$filename = 'ig_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.jpg';
+		$imageExt = ImageWebp::canEncode() ? 'webp' : 'jpg';
+		$filename = 'ig_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $imageExt;
 		$dest = $dir . '/' . $filename;
 		$width = imagesx($source);
 		$height = imagesy($source);
@@ -327,7 +328,12 @@ class InstagramGalleryService
 			$source = $resized;
 		}
 
-		imagejpeg($source, $dest, 88);
+		if (!ImageWebp::saveToPath($source, $dest)) {
+			imagedestroy($source);
+
+			return self::fail('Görsel kaydedilemedi');
+		}
+
 		imagedestroy($source);
 
 		return [

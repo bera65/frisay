@@ -14,6 +14,11 @@ class GoogleShoppingModule extends ModuleBase
     public string $version     = '1.0.0';
     public string $description = 'Google Merchant Center için RSS 2.0 / XML ürün feed\'i üretir.';
     public string $author      = 'FShop';
+    public array $integration = [
+        'category' => 'marketplace',
+        'icon' => 'shopping-cart',
+        'capabilities' => ['Google Merchant feed', 'Ürün senkronizasyonu'],
+    ];
 
     public array $displayHooks        = [];
     public array $defaultDisplayHooks = [];

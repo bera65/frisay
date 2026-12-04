@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420">
+	<rect width="640" height="420" fill="#ffffff"/>
+	<rect x="0" y="0" width="640" height="18" fill="#ffffff"/>
+	<rect x="16" y="6" width="80" height="6" rx="3" fill="#cfcfcf"/>
+	<rect x="520" y="6" width="104" height="6" rx="3" fill="#cfcfcf"/>
+	<line x1="16" y1="18" x2="624" y2="18" stroke="#e8e8e8"/>
+	<text x="16" y="50" font-family="Arial, sans-serif" font-size="16" fill="#1e1e1e">BELLA</text>
+	<rect x="200" y="40" width="44" height="6" rx="3" fill="#555"/>
+	<rect x="256" y="40" width="44" height="6" rx="3" fill="#555"/>
+	<rect x="312" y="40" width="44" height="6" rx="3" fill="#555"/>
+	<rect x="368" y="40" width="44" height="6" rx="3" fill="#555"/>
+	<circle cx="572" cy="43" r="6" fill="none" stroke="#1e1e1e" stroke-width="1.5"/>
+	<circle cx="594" cy="43" r="6" fill="none" stroke="#1e1e1e" stroke-width="1.5"/>
+	<circle cx="616" cy="43" r="6" fill="none" stroke="#1e1e1e" stroke-width="1.5"/>
+	<rect x="0" y="70" width="640" height="200" fill="#efefef"/>
+	<rect x="40" y="96" width="70" height="150" rx="4" fill="#e2dede" transform="rotate(-12 75 171)"/>
+	<rect x="540" y="100" width="56" height="140" rx="20" fill="#f1c9cc"/>
+	<rect x="200" y="130" width="240" height="18" rx="4" fill="#1e1e1e"/>
+	<rect x="230" y="160" width="180" height="6" rx="3" fill="#8a8a8a"/>
+	<rect x="250" y="172" width="140" height="6" rx="3" fill="#8a8a8a"/>
+	<rect x="275" y="196" width="90" height="26" rx="13" fill="#5ba313"/>
+	<circle cx="308" cy="252" r="3" fill="#5ba313"/>
+	<circle cx="320" cy="252" r="3" fill="#c9c9c9"/>
+	<circle cx="332" cy="252" r="3" fill="#c9c9c9"/>
+	<polygon points="16,286 196,286 212,306 196,326 16,326" fill="#f2f2f2"/>
+	<polygon points="204,286 412,286 428,306 412,326 204,326 220,306" fill="#f2f2f2"/>
+	<polygon points="420,286 624,286 624,326 420,326 436,306" fill="#f2f2f2"/>
+	<circle cx="70" cy="306" r="8" fill="#5ba313"/>
+	<circle cx="280" cy="306" r="8" fill="#5ba313"/>
+	<circle cx="494" cy="306" r="8" fill="#5ba313"/>
+	<rect x="16" y="344" width="140" height="64" fill="#f6f6f6"/>
+	<rect x="168" y="344" width="140" height="64" fill="#f6f6f6"/>
+	<rect x="320" y="344" width="140" height="64" fill="#f6f6f6"/>
+	<rect x="472" y="344" width="152" height="64" fill="#f6f6f6"/>
+</svg>

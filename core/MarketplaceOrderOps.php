@@ -10,6 +10,23 @@ class MarketplaceOrderOps
 		'iptal', 'iade', 'cancelbymerchant', 'cancelbycustomer',
 	];
 
+	public static function preview(string $platform, string $orderNumber): array
+	{
+		$orderNumber = trim($orderNumber);
+		if ($orderNumber === '') {
+			return ['ok' => false, 'message' => 'Sipariş numarası gerekli'];
+		}
+
+		$provider = Marketplace::provider(strtolower(trim($platform)));
+		if ($provider === null) {
+			return ['ok' => false, 'message' => 'Geçersiz pazaryeri'];
+		}
+
+		return is_callable([$provider, 'previewMarketplaceOrder'])
+			? $provider->previewMarketplaceOrder($orderNumber)
+			: ['ok' => false, 'message' => 'Sipariş API önizlemesi desteklenmiyor.'];
+	}
+
 	public static function shopName(): string
 	{
 		$name = trim((string) Settings::get('SITE_NAME'));
@@ -42,7 +59,8 @@ class MarketplaceOrderOps
 		$platform = strtolower(trim($platform));
 		$orderNumber = trim($orderNumber);
 
-		if (!Marketplace::isOrderPlatform($platform)) {
+		$provider = Marketplace::provider($platform);
+		if ($provider === null) {
 			return ['ok' => false, 'message' => 'Geçersiz pazaryeri'];
 		}
 
@@ -52,23 +70,7 @@ class MarketplaceOrderOps
 
 		Marketplace::setAllowMarketplaceStockPush(true);
 
-		if ($platform === 'trendyol') {
-			return Trendyol\OrderService::importByOrderNumber($orderNumber);
-		}
-
-		if ($platform === 'hepsiburada') {
-			return Hepsiburada\OrderService::importByOrderNumber($orderNumber);
-		}
-
-		if ($platform === 'prestashop') {
-			return Prestashop\OrderService::importByOrderNumber($orderNumber);
-		}
-
-		if ($platform === 'frisay') {
-			return Frisay\OrderService::importByOrderNumber($orderNumber);
-		}
-
-		return N11\OrderService::importByOrderNumber($orderNumber);
+		return $provider->importMarketplaceOrder($orderNumber);
 	}
 
 	/**
@@ -126,19 +128,12 @@ class MarketplaceOrderOps
 		$lines = json_decode((string) ($order['lines_json'] ?? ''), true);
 		$lines = is_array($lines) ? $lines : [];
 
-		$apiResult = null;
-
-		if ($platform === 'trendyol') {
-			$apiResult = Trendyol\OrderService::cancelOnMarketplace($order, $lines);
-		} elseif ($platform === 'hepsiburada') {
-			$apiResult = Hepsiburada\OrderService::cancelOnMarketplace($order, $lines);
-		} elseif ($platform === 'prestashop') {
-			$apiResult = Prestashop\OrderService::cancelOnMarketplace($order, $lines);
-		} elseif ($platform === 'frisay') {
-			$apiResult = Frisay\OrderService::cancelOnMarketplace($order, $lines);
-		} else {
-			$apiResult = N11\OrderService::cancelOnMarketplace($order, $lines);
+		$provider = Marketplace::provider($platform);
+		if ($provider === null) {
+			return ['ok' => false, 'message' => 'Pazaryeri modülü kurulu veya etkin değil.'];
 		}
+
+		$apiResult = $provider->cancelMarketplaceOrder($order, $lines);
 
 		if (empty($apiResult['ok'])) {
 			return [

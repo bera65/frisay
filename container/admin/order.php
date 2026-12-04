@@ -15,6 +15,10 @@
 		return;
 	}
 
+	if (Tools::getValue('download_contract') === '1') {
+		DistanceContract::download($order);
+	}
+
 	if (!empty($_SESSION['order_edit_diff']) && is_array($_SESSION['order_edit_diff'])) {
 		$orderEditDiff = $_SESSION['order_edit_diff'];
 		unset($_SESSION['order_edit_diff']);
@@ -27,11 +31,19 @@
 			$flash = adminT('Invalid request');
 			$flashType = 'danger';
 		} else {
-			$result = Order::updateFromApi($idOrder, [
+			$statusPayload = [
 				'status' => (int) Tools::getValue('status'),
-				'cargo_company' => (string) Tools::getValue('cargo_company'),
-				'tracking_number' => (string) Tools::getValue('tracking_number'),
-			]);
+			];
+
+			if (isset($_POST['cargo_company'])) {
+				$statusPayload['cargo_company'] = (string) Tools::getValue('cargo_company');
+			}
+
+			if (isset($_POST['tracking_number'])) {
+				$statusPayload['tracking_number'] = (string) Tools::getValue('tracking_number');
+			}
+
+			$result = Order::updateFromApi($idOrder, $statusPayload);
 			$flash = $result['message'];
 			$flashType = !empty($result['success']) ? 'success' : 'danger';
 
@@ -177,6 +189,8 @@
 				'user_full_name' => (string) ($order['customer_name'] ?? ''),
 				'phone' => (string) ($order['customer_phone'] ?? ''),
 				'email' => $email,
+				'id_user' => (int) ($order['id_user'] ?? 0),
+				'id_order' => $idOrder,
 			];
 
 			$siteName = Settings::get('SITE_NAME') ?: 'FShop';
@@ -206,6 +220,66 @@
 		$orderEmail = (string) (DB::getValue('SELECT email FROM users WHERE id_user = ?', [(int) $order['id_user']]) ?: '');
 	}
 	$orderHasEmail = $orderEmail !== '' && (bool) filter_var($orderEmail, FILTER_VALIDATE_EMAIL);
+	if ($orderEmail !== '') {
+		$order['customer_email'] = $orderEmail;
+	}
+	$orderCustomerId = (int) ($order['id_user'] ?? 0);
+	$customerName = trim((string) ($order['customer_name'] ?? ''));
+	$customerInitial = $customerName !== ''
+		? mb_strtoupper(mb_substr($customerName, 0, 1, 'UTF-8'), 'UTF-8')
+		: '?';
+	$orderCustomer = [
+		'id_user' => $orderCustomerId,
+		'initial' => $customerInitial,
+		'registered' => '',
+		'order_count' => 0,
+		'spent_formatted' => Tools::displayPrice(0),
+	];
+
+	if ($orderCustomerId > 0) {
+		$account = DB::getRowSafe('users', 'id_user = ?', [$orderCustomerId]);
+
+		if ($account && !empty($account['date_add'])) {
+			$orderCustomer['registered'] = (string) $account['date_add'];
+		}
+
+		$spentRow = DB::execute(
+			'SELECT COUNT(*) AS order_count, COALESCE(SUM(total), 0) AS spent
+			 FROM orders
+			 WHERE id_user = ? AND status NOT IN (?, ?)',
+			[$orderCustomerId, Order::STATUS_CANCELLED, Order::STATUS_RETURNED]
+		);
+		$orderCustomer['order_count'] = (int) ($spentRow[0]['order_count'] ?? 0);
+		$orderCustomer['spent_formatted'] = Tools::displayPrice((float) ($spentRow[0]['spent'] ?? 0));
+	}
+
+	if (Tools::isSubmit('sendDistanceContract')) {
+		$postToken = (string) Tools::getValue('token');
+
+		if (!hash_equals($adminToken, $postToken)) {
+			$flash = adminT('Invalid request');
+			$flashType = 'danger';
+		} elseif (!$orderHasEmail) {
+			$flash = adminT('Customer email is required to send the contract.');
+			$flashType = 'danger';
+		} else {
+			$order['customer_email'] = $orderEmail;
+			$subject = (Settings::get('SITE_NAME') ?: 'FShop') . ' - ' . adminT('Distance sales contract') . ' ' . (string) ($order['reference'] ?? '');
+			$sent = Mail::send($orderEmail, $subject, DistanceContract::render($order));
+			$flash = $sent
+				? adminT('The distance sales contract was emailed.')
+				: adminT('The distance sales contract could not be emailed.');
+			if (!$sent && Mail::getLastError() !== '') {
+				$flash .= ' ' . Mail::getLastError();
+			}
+			$flashType = $sent ? 'success' : 'danger';
+		}
+	}
+
+	$orderDiscountSum = (float) ($order['coupon_discount'] ?? 0)
+		+ (float) ($order['promotion_discount'] ?? 0)
+		+ (float) ($order['payment_discount'] ?? 0)
+		+ (float) ($order['manual_discount'] ?? 0);
 
 	$smarty->assign([
 		'order' => $order,
@@ -222,6 +296,13 @@
 		'orderHasEmail' => $orderHasEmail,
 		'orderContactEmail' => $orderEmail,
 		'orderContactWapioReady' => CustomerContact::isWapioReady(),
+		'orderHasAccount' => $orderCustomerId > 0,
+		'orderCustomer' => $orderCustomer,
+		'orderStatusClass' => Order::getStatusBadgeClass((int) $order['status']),
+		'orderDiscountSum' => $orderDiscountSum,
+		'orderDiscountSumFormatted' => Tools::displayPrice($orderDiscountSum),
+		'distanceContractHtml' => DistanceContract::render($order),
+		'distanceContractEditUrl' => DistanceContract::editUrl(),
 		'contactRedirectUrl' => $contactRedirectUrl,
 		'orderPaymentLog' => Order::getGatewayPaymentDetails($order),
 		'adminHooks' => [

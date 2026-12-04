@@ -630,117 +630,84 @@
 			});
 		});
 
-		document.querySelectorAll('.quick-stock-btn').forEach(function (btn) {
-			if (btn.dataset.qsBound) return;
-			btn.dataset.qsBound = '1';
-			btn.addEventListener('click', function (e) {
-				e.preventDefault();
-				e.stopPropagation();
-				var id = btn.getAttribute('data-id');
-				var name = btn.getAttribute('data-name');
-				var stock = btn.getAttribute('data-stock');
+		var metricModal = document.getElementById('mpMetricModal');
+		if (metricModal && !metricModal.dataset.metricBound) {
+			metricModal.dataset.metricBound = '1';
+			var form = metricModal.querySelector('form');
+			var input = form.elements.value;
+			var syncInput = form.elements.sync_marketplaces;
+			var submit = form.querySelector('button[type="submit"]');
+			var status = form.querySelector('.mp-metric-status');
+			var trigger = null;
 
-				var modalEl = document.getElementById('quickStockModal');
-				if (!modalEl) return;
-
-				var nameEl = modalEl.querySelector('.quick-stock-product-name');
-				var idInput = modalEl.querySelector('#qs_id_product');
-				var stockInput = modalEl.querySelector('#qs_stock');
-				var msgEl = modalEl.querySelector('.qs-msg');
-
-				if (nameEl) nameEl.textContent = name || ('#' + id);
-				if (idInput) idInput.value = id || '0';
-				if (stockInput) stockInput.value = stock != null ? stock : '0';
-				if (msgEl) {
-					msgEl.textContent = '';
-					msgEl.className = 'qs-msg small mt-2';
-				}
-
-				if (window.bootstrap && window.bootstrap.Modal) {
-					var bsModal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
-					bsModal.show();
-				}
+			document.querySelectorAll('.js-mp-metric').forEach(function (button) {
+				button.addEventListener('click', function () {
+					trigger = button;
+					var row = button.closest('.mp-catalog-product');
+					var isStock = button.dataset.field === 'stock';
+					metricModal.querySelector('#mpMetricTitle').textContent = isStock ? 'Stok düzenle' : 'Maliyet düzenle';
+					metricModal.querySelector('#mpMetricProduct').textContent = row.dataset.productName;
+					metricModal.querySelector('#mpMetricLabel').textContent = button.dataset.label;
+					metricModal.querySelector('#mpMetricSync').hidden = !isStock;
+					syncInput.checked = true;
+					input.value = button.dataset.value;
+					status.textContent = '';
+					bootstrap.Modal.getOrCreateInstance(metricModal).show(button);
+				});
 			});
-		});
+			metricModal.addEventListener('shown.bs.modal', function () {
+				input.focus();
+				input.select();
+			});
+			metricModal.addEventListener('hide.bs.modal', function (event) {
+				if (submit.disabled) event.preventDefault();
+			});
+			metricModal.addEventListener('hidden.bs.modal', function () {
+				if (trigger) trigger.focus();
+				trigger = null;
+			});
 
-		var qsForm = document.getElementById('quickStockForm');
-		if (qsForm && !qsForm.dataset.qsBound) {
-			qsForm.dataset.qsBound = '1';
-			qsForm.addEventListener('submit', function (e) {
-				e.preventDefault();
-				var modalEl = document.getElementById('quickStockModal');
-				var submitBtn = qsForm.querySelector('.id-qs-submit-btn');
-				var spinner = qsForm.querySelector('.qs-spinner');
-				var msgEl = qsForm.querySelector('.qs-msg');
-				var updateStockUrl = window.trendyolUpdateStockApiUrl || '';
+			form.addEventListener('submit', function (event) {
+				event.preventDefault();
+				var url = window.trendyolUpdateStockApiUrl;
+				if (!trigger || !url || submit.disabled) return;
 
-				if (!updateStockUrl) {
-					if (msgEl) {
-						msgEl.textContent = 'API adresi bulunamadı.';
-						msgEl.className = 'qs-msg small mt-2 text-danger';
+				var row = trigger.closest('.mp-catalog-product');
+				var field = trigger.dataset.field;
+				var body = { id_product: row.dataset.productId };
+				body[field] = input.value.trim();
+				if (field === 'stock') {
+					body.sync_marketplaces = syncInput.checked ? '1' : '';
+					if (trigger.dataset.variation) body.id_variation = trigger.dataset.variation;
+				}
+
+				var saved = false;
+				submit.disabled = true;
+				input.readOnly = true;
+				status.textContent = 'Kaydediliyor…';
+				post(url, body).then(function (res) {
+					if (!res.success) {
+						status.textContent = res.message || 'Güncelleme başarısız.';
+						return;
 					}
-					return;
-				}
 
-				var formData = new FormData(qsForm);
-				var body = {
-					id_product: formData.get('id_product'),
-					stock: formData.get('stock'),
-					sync_marketplaces: formData.get('sync_marketplaces')
-				};
-
-				if (submitBtn) submitBtn.disabled = true;
-				if (spinner) spinner.classList.remove('d-none');
-				if (msgEl) {
-					msgEl.textContent = 'Stok güncelleniyor…';
-					msgEl.className = 'qs-msg small mt-2 text-info';
-				}
-
-				post(updateStockUrl, body)
-					.then(function (res) {
-						if (res.success) {
-							if (msgEl) {
-								msgEl.textContent = res.message || 'Stok güncellendi.';
-								msgEl.className = 'qs-msg small mt-2 text-success';
-							}
-							var idProd = body.id_product;
-							var newStock = res.stock;
-
-							var item = document.getElementById('mp-item-' + idProd);
-							if (item) {
-								var stockValEl = item.querySelector('.stock-display-val');
-								if (stockValEl) stockValEl.textContent = newStock;
-								var btn = item.querySelector('.quick-stock-btn');
-								if (btn) btn.setAttribute('data-stock', newStock);
-
-								var tyQty = item.querySelector('.ty-qty');
-								if (tyQty) tyQty.textContent = newStock;
-							}
-
-							setTimeout(function () {
-								if (window.bootstrap && window.bootstrap.Modal) {
-									var bsModal = window.bootstrap.Modal.getInstance(modalEl);
-									if (bsModal) bsModal.hide();
-								}
-							}, 800);
-						} else {
-							if (msgEl) {
-								msgEl.textContent = res.message || 'Güncelleme başarısız.';
-								msgEl.className = 'qs-msg small mt-2 text-danger';
-							}
-						}
-					})
-					.catch(function () {
-						if (msgEl) {
-							msgEl.textContent = 'İstek başarısız oldu.';
-							msgEl.className = 'qs-msg small mt-2 text-danger';
-						}
-					})
-					.finally(function () {
-						if (submitBtn) submitBtn.disabled = false;
-						if (spinner) spinner.classList.add('d-none');
-					});
+					trigger.dataset.value = res[field];
+					trigger.querySelector('.mp-metric-value').textContent = res[field + '_formatted'];
+					if (field === 'stock') {
+						row.querySelector('.stock-display-val').textContent = res.total_stock_formatted;
+					}
+					saved = true;
+					var syncFailed = Object.values(res.marketplace_results || {}).some(function (result) { return !result.ok; });
+					listingToast(res.message || 'Kaydedildi.', !syncFailed);
+				}).catch(function () {
+					status.textContent = 'İstek başarısız oldu.';
+				}).finally(function () {
+					submit.disabled = false;
+					input.readOnly = false;
+					if (saved) bootstrap.Modal.getOrCreateInstance(metricModal).hide();
+				});
 			});
+
 		}
 
 		document.querySelectorAll('.trendyol-product-panel').forEach(function (panel) {
@@ -756,23 +723,25 @@
 		bindListingMenus();
 	}
 
-	function mpPanelCfg(platform) {
+	function mpPanelCfg(platform, button) {
 		var map = {
 			hepsiburada: { panel: '.hb-product-panel', sale: '.hb-sale-price-input', list: '.hb-list-price-input', msg: '.hb-action-msg', input: '.hb-merchant-sku-input', label: 'Hepsiburada' },
 			n11: { panel: '.n11-product-panel', sale: '.n11-sale-price-input', list: '.n11-list-price-input', msg: '.n11-action-msg', input: '.n11-stock-code-input', label: 'N11' },
 			prestashop: { panel: '.ps-product-panel', sale: '.ps-sale-price-input', list: null, msg: '.ps-action-msg', input: '.ps-product-id-input', label: 'PrestaShop' },
 			frisay: { panel: '.frisay-product-panel', sale: '.frisay-sale-price-input', list: null, msg: '.frisay-action-msg', input: '.frisay-remote-id-input', label: 'FriSay' }
 		};
-		return map[platform] || map.hepsiburada;
+		return button.hasAttribute('data-mp-product-action')
+			? { panel: '.mp-provider-product-panel', sale: '.mp-provider-sale-price', list: null, msg: '.mp-provider-action-msg', input: '.mp-provider-link-code', label: button.dataset.platformLabel || platform }
+			: (map[platform] || map.hepsiburada);
 	}
 
 	function bindHbN11PanelActions() {
-		document.querySelectorAll('.hb-price-btn, .n11-price-btn, .ps-price-btn, .frisay-price-btn').forEach(function (btn) {
+		document.querySelectorAll('.hb-price-btn, .n11-price-btn, .ps-price-btn, .frisay-price-btn, [data-mp-product-action="price"]').forEach(function (btn) {
 			if (btn.dataset.mpBound) return;
 			btn.dataset.mpBound = '1';
 			btn.addEventListener('click', function () {
 				var platform = btn.getAttribute('data-platform') || 'hepsiburada';
-				var cfg = mpPanelCfg(platform);
+				var cfg = mpPanelCfg(platform, btn);
 				var panel = btn.closest(cfg.panel);
 				var body = {
 					id_product: btn.getAttribute('data-id'),
@@ -800,12 +769,12 @@
 			});
 		});
 
-		document.querySelectorAll('.hb-unlink-btn, .n11-unlink-btn, .ps-unlink-btn, .frisay-unlink-btn').forEach(function (btn) {
+		document.querySelectorAll('.hb-unlink-btn, .n11-unlink-btn, .ps-unlink-btn, .frisay-unlink-btn, [data-mp-product-action="unlink"]').forEach(function (btn) {
 			if (btn.dataset.mpBound) return;
 			btn.dataset.mpBound = '1';
 			btn.addEventListener('click', function () {
 				var platform = btn.getAttribute('data-platform') || 'hepsiburada';
-				var cfg = mpPanelCfg(platform);
+				var cfg = mpPanelCfg(platform, btn);
 				var ask = window.AdminConfirm && AdminConfirm.ask
 					? AdminConfirm.ask({ message: cfg.label + ' bağlantısı silinecek. Devam edilsin mi?' })
 					: Promise.resolve(false);
@@ -835,12 +804,12 @@
 			});
 		});
 
-		document.querySelectorAll('.hb-link-existing-btn, .n11-link-existing-btn, .ps-link-existing-btn, .frisay-link-existing-btn').forEach(function (btn) {
+		document.querySelectorAll('.hb-link-existing-btn, .n11-link-existing-btn, .ps-link-existing-btn, .frisay-link-existing-btn, [data-mp-product-action="link"]').forEach(function (btn) {
 			if (btn.dataset.mpBound) return;
 			btn.dataset.mpBound = '1';
 			btn.addEventListener('click', function () {
 				var platform = btn.getAttribute('data-platform') || 'hepsiburada';
-				var cfg = mpPanelCfg(platform);
+				var cfg = mpPanelCfg(platform, btn);
 				var panel = btn.closest(cfg.panel);
 				var input = panel && panel.querySelector(cfg.input);
 				var code = input ? input.value.trim() : '';
@@ -874,7 +843,7 @@
 			btn.dataset.mpBound = '1';
 			btn.addEventListener('click', function () {
 				var platform = btn.getAttribute('data-platform') || 'prestashop';
-				var cfg = mpPanelCfg(platform);
+				var cfg = mpPanelCfg(platform, btn);
 				var panel = btn.closest(cfg.panel);
 				var msg = panel && panel.querySelector(cfg.msg);
 				setBusy(btn, true);
@@ -950,8 +919,9 @@
 						.finally(function () { setBusy(btn, false); });
 					return;
 				}
-				var stockBtn = document.querySelector('.quick-stock-btn[data-id="' + id + '"]');
-				if (stockBtn) stockBtn.click();
+				var product = card && card.closest('.mp-catalog-product');
+				var editor = product && product.querySelector('.js-mp-metric[data-field="stock"]');
+				if (editor) editor.click();
 			});
 		});
 

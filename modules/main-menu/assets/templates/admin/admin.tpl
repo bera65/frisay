@@ -2,6 +2,21 @@
 <div class="alert alert-{$flashType|default:'success'}">{$flash|escape}</div>
 {/if}
 
+<form method="post" class="admin-panel p-3 mb-4">
+	<input type="hidden" name="saveMenuChrome" value="1">
+	<input type="hidden" name="token" value="{$adminToken}">
+	<h2 class="h6 mb-3">Menü görünümü</h2>
+	<div class="form-check">
+		<input class="form-check-input" type="checkbox" name="show_all_categories" value="1" id="mmShowCats"{if $menuShowCategories|default:true} checked{/if}>
+		<label class="form-check-label" for="mmShowCats">Tüm Kategoriler butonunu göster</label>
+	</div>
+	<div class="form-check mb-3">
+		<input class="form-check-input" type="checkbox" name="show_deals" value="1" id="mmShowDeals"{if $menuShowDeals|default:true} checked{/if}>
+		<label class="form-check-label" for="mmShowDeals">Fırsat Ürünleri bağlantısını göster</label>
+	</div>
+	<button type="submit" class="btn btn-dark btn-sm">Kaydet</button>
+</form>
+
 <div class="row g-4">
 	<div class="col-lg-5">
 		<form method="post" class="admin-panel p-3">

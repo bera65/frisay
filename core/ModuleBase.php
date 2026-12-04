@@ -8,6 +8,19 @@ abstract class ModuleBase
 	public string $description = '';
 	public string $author = 'FShop';
 
+	protected function trans(string $key, ?string $locale = null): string
+	{
+		return PackageTranslation::module($this->name, $key, $locale);
+	}
+
+	/**
+	 * Entegrasyon kataloğunda gösterilecek isteğe bağlı meta veri.
+	 * category: marketplace|ecommerce|accounting|e_invoice|cargo|applications
+	 * icon: Lucide ikon adı, capabilities: kart üzerinde gösterilecek kısa özellikler.
+	 * @var array{category?: string, icon?: string, description?: string, capabilities?: string[]}
+	 */
+	public array $integration = [];
+
 	/** @var array<string, string> slug => relative path from module dir */
 	public array $routes = [];
 

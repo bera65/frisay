@@ -13,7 +13,9 @@ if (!Admin::isLoggedIn()) {
 }
 
 $idProduct = (int) Tools::getValue('id_product');
-$stock = (int) Tools::getValue('stock');
+$stockInput = Tools::getValue('stock', null);
+$costInput = Tools::getValue('cost', null);
+$idVariation = (int) Tools::getValue('id_variation');
 $syncMarketplaces = !empty(Tools::getValue('sync_marketplaces'));
 
 if ($idProduct <= 0) {
@@ -22,9 +24,19 @@ if ($idProduct <= 0) {
 	exit;
 }
 
-if ($stock < 0) {
+if (($stockInput === null) === ($costInput === null) || ($costInput !== null && $idVariation !== 0)) {
 	http_response_code(400);
-	echo json_encode(['success' => false, 'message' => 'Stok miktarı 0 veya daha büyük olmalıdır'], JSON_UNESCAPED_UNICODE);
+	echo json_encode(['success' => false, 'message' => 'Güncellenecek tek bir maliyet veya stok değeri gönderin'], JSON_UNESCAPED_UNICODE);
+	exit;
+}
+
+$input = $costInput ?? $stockInput;
+$input = is_string($input) || is_numeric($input) ? str_replace(',', '.', trim((string) $input)) : '';
+$pattern = $costInput !== null ? '/^\d{1,13}(?:\.\d{1,2})?$/D'
+	: ($idVariation > 0 ? '/^\d{1,9}(?:\.\d{1,3})?$/D' : '/^\d{1,10}(?:\.\d{1,2})?$/D');
+if (!preg_match($pattern, $input)) {
+	http_response_code(400);
+	echo json_encode(['success' => false, 'message' => 'Geçerli, sıfır veya daha büyük bir değer girin'], JSON_UNESCAPED_UNICODE);
 	exit;
 }
 
@@ -36,8 +48,43 @@ if (!$product) {
 	exit;
 }
 
-$oldStock = Product::getStock($product);
-DB::execute('UPDATE products SET stock = ? WHERE id_product = ?', [$stock, $idProduct]);
+if ($costInput !== null) {
+	$result = Product::patchQuick($idProduct, ['cost' => $input]);
+	echo json_encode([
+		'success' => $result['success'],
+		'message' => $result['success'] ? 'Ürün maliyeti güncellendi' : $result['message'],
+		'cost' => (float) $input,
+		'cost_formatted' => Tools::displayPrice((float) $input),
+	], JSON_UNESCAPED_UNICODE);
+	exit;
+}
+
+$stock = (float) $input;
+if ($idVariation > 0) {
+	$variation = ProductVariation::getById($idVariation);
+	if (!$variation || (int) $variation['id_product'] !== $idProduct || (int) $variation['active'] !== 1) {
+		http_response_code(404);
+		echo json_encode(['success' => false, 'message' => 'Ürün varyasyonu bulunamadı'], JSON_UNESCAPED_UNICODE);
+		exit;
+	}
+	$oldStock = (float) $variation['stock'];
+	$result = ProductVariation::patchPriceStock($idVariation, ['stock' => $input]);
+} else {
+	if (ProductVariation::hasVariations($idProduct) || Product::isPackProduct($product)
+		|| (VirtualProduct::isVirtualProduct($product) && VirtualProduct::getKind($product) === 'license')) {
+		http_response_code(400);
+		echo json_encode(['success' => false, 'message' => 'Bu ürünün stoğu bağlı kayıtlar üzerinden hesaplanıyor'], JSON_UNESCAPED_UNICODE);
+		exit;
+	}
+	$oldStock = (float) $product['stock'];
+	$result = Product::patchQuick($idProduct, ['stock' => $input]);
+}
+
+if (empty($result['success'])) {
+	http_response_code(500);
+	echo json_encode(['success' => false, 'message' => $result['message']], JSON_UNESCAPED_UNICODE);
+	exit;
+}
 
 $ref = trim((string) ($product['stock_code'] ?? ''));
 
@@ -49,7 +96,7 @@ if ($ref === '') {
 	$ref = (string) $idProduct;
 }
 
-if ((int) $oldStock !== (int) $stock) {
+if ($oldStock !== $stock) {
 	MarketplaceLog::stockChange('', $ref, $oldStock, $stock, 'STOCK_UPDATE', $idProduct);
 }
 
@@ -71,10 +118,14 @@ if ($syncMarketplaces) {
 	}
 }
 
+$product['stock'] = $stock;
+$totalStock = Product::getStock($product);
 echo json_encode([
 	'success' => true,
 	'message' => 'Ürün stoğu güncellendi' . $mpMessage,
 	'stock' => $stock,
+	'stock_formatted' => Tools::displayStock($stock),
+	'total_stock_formatted' => Tools::displayStock($totalStock),
 	'id_product' => $idProduct,
 	'marketplace_results' => $mpResults,
 ], JSON_UNESCAPED_UNICODE);

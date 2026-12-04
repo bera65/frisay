@@ -9,17 +9,31 @@
 	<form method="post" class="row g-3 align-items-end">
 		<input type="hidden" name="saveSliderSettings" value="1">
 		<input type="hidden" name="token" value="{$adminToken}">
-		<div class="col-md-5">
+		<div class="col-md-4">
 			<label class="form-label">Kampanya slaytı başlığı</label>
 			<input type="text" name="promo_title" class="form-control" value="{$promoTitle|escape}" placeholder="En Avantajlı Fırsatlar">
 		</div>
-		<div class="col-md-4">
+		<div class="col-md-2">
+			<label class="form-label">Yan yana</label>
+			<select name="promo_columns" class="form-select">
+				<option value="2"{if $promoColumns == 2} selected{/if}>2</option>
+				<option value="3"{if $promoColumns == 3} selected{/if}>3</option>
+			</select>
+		</div>
+		<div class="col-md-2">
+			<label class="form-label">Görünüm</label>
+			<select name="promo_layout" class="form-select">
+				<option value="grid"{if $promoLayout == 'grid'} selected{/if}>Izgara</option>
+				<option value="slider"{if $promoLayout == 'slider'} selected{/if}>Kayan</option>
+			</select>
+		</div>
+		<div class="col-md-2">
 			<div class="form-check mt-4">
 				<input type="checkbox" name="promo_hide_title" id="promoHideTitle" class="form-check-input" value="1"{if $promoHideTitle|default:false} checked{/if}>
 				<label class="form-check-label" for="promoHideTitle">Başlığı gizle</label>
 			</div>
 		</div>
-		<div class="col-md-3">
+		<div class="col-md-2">
 			<button type="submit" class="btn btn-dark">Kaydet</button>
 		</div>
 	</form>

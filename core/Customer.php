@@ -887,6 +887,58 @@ class Customer
 		];
 	}
 
+	public static function deleteAccount(int $idUser, ?string $password = null): array
+	{
+		self::ensureSchema();
+
+		if ($idUser <= 0) {
+			return self::fail('Geçersiz müşteri');
+		}
+
+		$user = DB::getRowSafe('users', 'id_user = ?', [$idUser]);
+
+		if (!$user) {
+			return self::fail('Müşteri bulunamadı');
+		}
+
+		if ($password !== null) {
+			$hash = (string) ($user['password'] ?? '');
+
+			if ($hash === '' || !self::verifyPassword($password, $hash)) {
+				return self::fail(translate('Wrong password'));
+			}
+		}
+
+		DB::execute('DELETE FROM user_addresses WHERE id_user = ?', [$idUser]);
+		DB::execute('DELETE FROM favorites WHERE id_user = ?', [$idUser]);
+		DB::execute('DELETE FROM user_notifications WHERE id_user = ?', [$idUser]);
+		DB::execute('DELETE FROM review_invite_queue WHERE id_user = ?', [$idUser]);
+		DB::execute('UPDATE orders SET id_user = 0 WHERE id_user = ?', [$idUser]);
+		DB::execute('UPDATE coupons SET id_user = 0 WHERE id_user = ?', [$idUser]);
+		DB::execute('UPDATE product_reviews SET id_user = 0 WHERE id_user = ?', [$idUser]);
+		DB::execute('UPDATE contact_messages SET id_user = 0 WHERE id_user = ?', [$idUser]);
+
+		$deleted = DB::execute('DELETE FROM users WHERE id_user = ?', [$idUser]);
+
+		if ($deleted === false) {
+			return self::fail('Hesap silinemedi');
+		}
+
+		if ((int) ($_SESSION['id_user'] ?? 0) === $idUser) {
+			if (class_exists('Cookie', false)) {
+				Cookie::clearRememberCookie();
+			}
+
+			unset($_SESSION['id_user'], $_SESSION['customer_last_active']);
+		}
+
+		return [
+			'success' => true,
+			'message' => function_exists('adminT') ? adminT('Customer account deleted') : translate('Account deleted'),
+			'user' => null,
+		];
+	}
+
 	private static function ok(string $message): array
 	{
 		return [

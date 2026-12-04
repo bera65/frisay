@@ -1,254 +1,194 @@
 {if $flash|default:''}
-<div class="alert alert-{$flashType|default:'info'} py-2">{$flash|escape}</div>
+<div class="alert alert-{$flashType|default:'info'|escape} py-2" role="status">{$flash|escape}</div>
 {/if}
 
-<div class="admin-panel p-3 mb-3">
-	<div class="mp-filter-card mb-0 js-filter-collapse">
-		<div class="mp-filter-header">
-			<button type="button" class="mp-filter-toggle js-filter-collapse-toggle" aria-expanded="false" aria-controls="admOrdersFilterBody">
-				<span class="mp-filter-title">
-					{include file='admin/partials/filter-funnel-icon.tpl'}
-					{'Filters'|adminT}
-				</span>
-				<svg class="mp-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-			</button>
-			<div class="adm-orders-goal">
-				<div class="adm-orders-goal__meta">
-					<span>{$orderGoal.used|escape} / {$orderGoal.quota|escape} {'order goal'|adminT}</span>
-					<strong>%{$orderGoal.pct|string_format:"%.2f"}</strong>
-					<button type="button" class="adm-orders-goal__edit" data-bs-toggle="modal" data-bs-target="#orderGoalModal" title="{'Edit order goal'|adminT}" aria-label="{'Edit order goal'|adminT}">
-						<i data-lucide="pencil"></i>
-					</button>
-				</div>
-				<div class="adm-orders-goal__track">
-					<span class="adm-orders-goal__fill" style="width: {$orderGoal.pct}%"></span>
-				</div>
-			</div>
-		</div>
+<section class="marketplace-admin mp-orders-page mp-order-workspace">
+	<header class="mp-work-toolbar">
+		<button type="button" class="mp-work-button" id="admOrdersPrintSelected" disabled><i data-lucide="printer" aria-hidden="true"></i> {'Print'|adminT}</button>
+		<a href="{$adminUrl|escape}order-create" class="mp-work-button mp-work-primary"><i data-lucide="plus" aria-hidden="true"></i> {'Add Order'|adminT}</a>
+	</header>
 
-		<div class="mp-filter-collapse js-filter-collapse-body" id="admOrdersFilterBody" hidden>
-		<form method="get" action="{$adminUrl}orders" id="admOrdersFilterForm">
-			<div class="row">
-				<div class="col-md-3 mb-3">
-					<label for="ord_reference">{'Order no'|adminT}</label>
-					<input type="text" id="ord_reference" name="reference" class="form-control form-control-sm" value="{$orderFilters.reference|escape}" placeholder="{'Order no'|adminT}">
-				</div>
-				<div class="col-md-3 mb-3">
-					<label for="ord_status">{'Status'|adminT}</label>
-					<select id="ord_status" name="status" class="form-select form-select-sm">
-						<option value="0"{if $statusFilter == 0} selected{/if}>{'All'|adminT}</option>
-						{foreach $statusOptions as $statusId => $statusLabel}
-						<option value="{$statusId}"{if $statusFilter == $statusId} selected{/if}>{$statusLabel|escape}</option>
-						{/foreach}
-					</select>
-				</div>
-				<div class="col-md-3 mb-3">
-					<label for="ord_date_from">{'Start date'|adminT}</label>
-					<input type="date" id="ord_date_from" name="date_from" class="form-control form-control-sm" value="{$orderFilters.date_from|escape}">
-				</div>
-				<div class="col-md-3 mb-3">
-					<label for="ord_date_to">{'End date'|adminT}</label>
-					<input type="date" id="ord_date_to" name="date_to" class="form-control form-control-sm" value="{$orderFilters.date_to|escape}">
-				</div>
-				<div class="col-md-3 mb-3">
-					<label for="ord_customer">{'Customer'|adminT}</label>
-					<input type="text" id="ord_customer" name="customer" class="form-control form-control-sm" value="{$orderFilters.customer|escape}" placeholder="{'Full name'|adminT}">
-				</div>
-				<div class="col-md-3 mb-3">
-					<label for="ord_payment">{'Payment type'|adminT}</label>
-					<select id="ord_payment" name="payment_method" class="form-select form-select-sm">
-						<option value=""{if $orderFilters.payment_method == ''} selected{/if}>{'All'|adminT}</option>
-						{foreach $paymentFilterOptions as $payKey => $payLabel}
-						<option value="{$payKey|escape}"{if $orderFilters.payment_method == $payKey} selected{/if}>{$payLabel|escape}</option>
-						{/foreach}
-					</select>
-				</div>
-				<div class="col-md-3 mb-3">
-					<label for="ord_sku">{'Stock code'|adminT}</label>
-					<input type="text" id="ord_sku" name="sku" class="form-control form-control-sm" value="{$orderFilters.sku|escape}" placeholder="SKU">
-				</div>
-				<div class="col-md-3 mb-3">
-					<label for="ord_product">{'Product name'|adminT}</label>
-					<input type="text" id="ord_product" name="product_name" class="form-control form-control-sm" value="{$orderFilters.product_name|escape}" placeholder="{'Product name'|adminT}">
-				</div>
-				<div class="col-md-3 mb-3">
-					<label for="ord_tracking">{'Shipping barcode'|adminT}</label>
-					<input type="text" id="ord_tracking" name="tracking_number" class="form-control form-control-sm" value="{$orderFilters.tracking_number|escape}">
-				</div>
-				<div class="col-md-3 mb-3">
-					<label for="ord_channel">{'Channel'|adminT}</label>
-					<select id="ord_channel" name="channel" class="form-select form-select-sm">
-						<option value="all"{if $orderFilters.channel == 'all'} selected{/if}>{'All channels'|adminT}</option>
-						<option value="store"{if $orderFilters.channel == 'store'} selected{/if}>{'Store'|adminT}</option>
-						<option value="pos"{if $orderFilters.channel == 'pos'} selected{/if}>POS</option>
-					</select>
-				</div>
-				<div class="col-md-3 mb-3">
-					<label for="ord_cargo">{'Contracted cargo'|adminT}</label>
-					<select id="ord_cargo" name="cargo_company" class="form-select form-select-sm">
-						<option value=""{if $orderFilters.cargo_company == ''} selected{/if}>{'All'|adminT}</option>
-						{foreach $cargoFilterOptions as $cargoName}
-						<option value="{$cargoName|escape}"{if $orderFilters.cargo_company == $cargoName} selected{/if}>{$cargoName|escape}</option>
-						{/foreach}
-					</select>
-				</div>
-				<div class="col-md-3 mb-3">
-					<label for="ord_sort">{'Sorting'|adminT}</label>
-					<select id="ord_sort" name="sort" class="form-select form-select-sm">
-						<option value="date_desc"{if $orderFilters.sort == 'date_desc'} selected{/if}>{'Order date descending'|adminT}</option>
-						<option value="date_asc"{if $orderFilters.sort == 'date_asc'} selected{/if}>{'Order date ascending'|adminT}</option>
-						<option value="total_desc"{if $orderFilters.sort == 'total_desc'} selected{/if}>{'Total descending'|adminT}</option>
-						<option value="total_asc"{if $orderFilters.sort == 'total_asc'} selected{/if}>{'Total ascending'|adminT}</option>
-					</select>
-				</div>
-			</div>
-		</form>
-		<div class="mp-filter-actions">
-			<div class="mp-filter-actions__btns">
-				<button type="submit" form="admOrdersFilterForm" class="btn btn-warning">{'Search'|adminT}</button>
-				<a href="{$adminUrl}orders" class="btn btn-outline-secondary">{'Clear'|adminT}</a>
-			</div>
-		</div>
-		</div>
+	<div class="mp-work-statusbar">
+		<nav class="mp-work-tabs" aria-label="Sipariş durumları">
+			{foreach $orderStatusTabs as $tab}
+				<a href="{$tab.url|escape}" class="mp-work-tab{if $statusFilter == $tab.id} is-current{/if}"{if $statusFilter == $tab.id} aria-current="page"{/if}>
+					{$tab.label|escape} <span>{$tab.count}</span>
+				</a>
+			{/foreach}
+		</nav>
 	</div>
-</div>
 
-<div class="adm-orders-bulk admin-panel mb-3">
-	<div class="adm-orders-bulk__bd">
-		<div class="adm-orders-bulk__left">
-			<label class="adm-orders-bulk__check">
-				<input type="checkbox" id="admOrdersSelectAll">
-				<span>{'Apply to selected'|adminT}</span>
+	<form method="get" action="{$adminUrl|escape}orders" id="admOrdersFilterForm">
+		<input type="hidden" name="status" value="{$statusFilter}">
+		<input type="hidden" name="sort" value="{$listSort|escape}">
+		<input type="hidden" name="dir" value="{$listDir|escape}">
+		{foreach ['product_id','time_range','id_min','id_max','total_min','total_max'] as $key}
+			{if $orderFilters[$key]}<input type="hidden" name="{$key}" value="{$orderFilters[$key]|escape}">{/if}
+		{/foreach}
+		<div class="mp-work-filters">
+			<div class="mp-work-search">
+				<i data-lucide="search" aria-hidden="true"></i>
+				<input type="search" name="q" aria-label="{'Search'|adminT}" placeholder="{'Order No, Product Code, User Name'|adminT}" value="{$orderFilters.q|escape}">
+				<button type="submit" class="visually-hidden">{'Search'|adminT}</button>
+				<button type="button" class="mp-work-button mp-work-filter-toggle" data-bs-toggle="collapse" data-bs-target="#admOrdersAdvanced" aria-controls="admOrdersAdvanced" aria-expanded="{if $orderFilters.reference || $orderFilters.customer || $orderFilters.sku || $orderFilters.payment_method || $orderFilters.cargo_company || $orderFilters.tracking_number || $orderFilters.product_name}true{else}false{/if}">
+					<i data-lucide="list-filter" aria-hidden="true"></i> {'Filter'|adminT}
+				</button>
+			</div>
+			<details class="mp-work-dates">
+				<summary><i data-lucide="calendar-days" aria-hidden="true"></i> <span>{$orderReportRangeLabel|escape}</span><small>{$orderReportDatesLabel|escape}</small><i data-lucide="chevron-down" aria-hidden="true"></i></summary>
+				<div class="mp-work-date-popover">
+					<label class="w-100">{'Date'|adminT}
+						<select name="range" id="admOrdersRange" class="form-select">
+							{foreach ['today' => 'Today'|adminT, '7' => 'Last 7 days'|adminT, '30' => 'Last 30 days'|adminT, 'month' => 'This Mounth'|adminT, 'custom' => 'Date'|adminT] as $range => $label}
+								<option value="{$range}"{if $orderReportRange == $range} selected{/if}>{$label|escape}</option>
+							{/foreach}
+						</select>
+					</label>
+					<label data-order-custom-date{if $orderReportRange != 'custom'} hidden{/if}>{'Start'|adminT} <input type="date" name="date_from" class="form-control" value="{$orderFilters.date_from|escape}"></label>
+					<label data-order-custom-date{if $orderReportRange != 'custom'} hidden{/if}>{'End'|adminT} <input type="date" name="date_to" class="form-control" value="{$orderFilters.date_to|escape}"></label>
+					<button type="submit" class="mp-work-button mp-work-primary">{'Filter'|adminT}</button>
+				</div>
+			</details>
+			<label class="mp-work-platform">
+				<i data-lucide="store" aria-hidden="true"></i>
+				<select name="channel" aria-label="Satış kanalı" onchange="this.form.requestSubmit()">
+					<option value="all">{'All Platform'|adminT}</option>
+					<option value="pos"{if $orderFilters.channel == 'pos'} selected{/if}>{'Pos'|adminT}</option>
+					<option value="store"{if $orderFilters.channel == 'store'} selected{/if}>{'Web Site'|adminT}</option>
+				</select>
 			</label>
-			<button type="button" class="btn btn-outline-secondary adm-orders-toolbar-btn" id="admOrdersBulkPrint">
-				<i data-lucide="printer" style="width:14px;height:14px"></i>
-				{'Print selected'|adminT}
-			</button>
 		</div>
-		<div class="adm-orders-bulk__right">
-			<div id="exportExcelMount"></div>
-			<a href="{$adminUrl}order-create" class="btn btn-primary adm-orders-toolbar-btn">Yeni sipariş oluştur</a>
-		</div>
-	</div>
-</div>
-
-<div class="admin-panel adm-orders-table-panel">
-	<div class="adm-orders-table-panel__hd">
-		<div>
-			<h2 class="h6 mb-0">{'Order list'|adminT}</h2>
-			<p class="text-muted small mb-0">{$ordersTotal} {'records'|adminT}</p>
-		</div>
-	</div>
-	<div class="p-0">
-		{if $orders|@count}
-		<div class="ps-order-list">
-			{include file='admin/partials/order-rows.tpl'}
-		</div>
-		{else}
-		<p class="text-muted p-4 mb-0">{'No records found.'|adminT}</p>
-		{/if}
-	</div>
-</div>
-
-{if $pagination.total_pages > 1}
-<div class="ps-pagination-wrap mt-3">
-	{include file='admin/plugin/pagination.tpl'}
-</div>
-{/if}
-
-<div class="modal fade" id="orderGoalModal" tabindex="-1" aria-labelledby="orderGoalModalLabel" aria-hidden="true">
-	<div class="modal-dialog modal-sm">
-		<form method="post" class="modal-content">
-			<input type="hidden" name="saveOrderGoal" value="1">
-			<input type="hidden" name="token" value="{$adminToken}">
-			<div class="modal-header">
-				<h5 class="modal-title" id="orderGoalModalLabel">{'Edit order goal'|adminT}</h5>
-				<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+		<div id="admOrdersAdvanced" class="collapse{if $orderFilters.reference || $orderFilters.customer || $orderFilters.sku || $orderFilters.payment_method || $orderFilters.cargo_company || $orderFilters.tracking_number || $orderFilters.product_name} show{/if}">
+			<div class="mp-work-advanced">
+				<label>{'Order No'|adminT} <input type="text" name="reference" class="form-control" value="{$orderFilters.reference|escape}"></label>
+				<label>{'Customer'|adminT} <input type="text" name="customer" class="form-control" value="{$orderFilters.customer|escape}"></label>
+				<label>{'Stock Code'|adminT} <input type="text" name="sku" class="form-control" value="{$orderFilters.sku|escape}"></label>
+				<label>{'Product'|adminT} <input type="text" name="product_name" class="form-control" value="{$orderFilters.product_name|escape}"></label>
+				<label>{'Traking Number'|adminT} <input type="text" name="tracking_number" class="form-control" value="{$orderFilters.tracking_number|escape}"></label>
+				<label>{'Payment'|adminT} <select name="payment_method" class="form-select"><option value="">{'All'|adminT}</option><option value="wire"{if $orderFilters.payment_method == 'wire'} selected{/if}>Havale / EFT</option>{foreach $paymentFilterOptions as $key => $label}<option value="{$key|escape}"{if $orderFilters.payment_method == $key} selected{/if}>{$label|escape}</option>{/foreach}</select></label>
+				<label>{'Cargo'|adminT} <select name="cargo_company" class="form-select"><option value="">{'All'|adminT}</option>{foreach $cargoFilterOptions as $key => $label}<option value="{$key|escape}"{if $orderFilters.cargo_company == $key} selected{/if}>{$label|escape}</option>{/foreach}</select></label>
+				<button type="submit" class="mp-work-button mp-work-primary">{'Filter'|adminT}</button>
 			</div>
-			<div class="modal-body">
-				<label class="form-label" for="order_goal_target">{'Target order count'|adminT}</label>
-				<input type="number" min="1" max="1000000" class="form-control" name="order_goal_target" id="order_goal_target" value="{$orderGoal.quota|escape}" required>
-			</div>
-			<div class="modal-footer">
-				<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">{'Cancel'|adminT}</button>
-				<button type="submit" class="btn btn-dark btn-sm">{'Save'|adminT}</button>
-			</div>
-		</form>
+		</div>
+	</form>
+
+	<div class="mp-work-panel">
+		<div class="mp-work-table-scroll">
+			<table class="mp-work-table">
+				<thead><tr>
+					<th scope="col"><input type="checkbox" class="form-check-input" id="admOrdersSelectAll" aria-label="Tüm siparişleri seç"{if !$orders} disabled{/if}></th>
+					<th scope="col">{'Product'|adminT}</th>
+					<th scope="col">{'Order Number'|adminT}</th>
+					<th scope="col">{'User'|adminT}</th>
+					<th scope="col">{'Total'|adminT}</th>
+					<th scope="col">{'Cargo'|adminT}</th>
+					<th scope="col">{'Order Status'|adminT}</th>
+					<th scope="col">{'Print and Detail'|adminT}</th>
+				</tr></thead>
+				<tbody>
+				{foreach $orders as $row}
+				{assign var=thumbs value=$row.thumb_urls|default:[]}
+					<tr class="mp-work-row">
+						<td><input type="checkbox" class="form-check-input adm-order-select" value="{$row.id_order}" aria-label="{$row.reference|escape} numaralı siparişi seç"></td>
+						<td><div class="mp-work-items ps-order-thumbs">
+							{if $thumbs|@count}
+								{foreach $thumbs as $thumb}
+								<img src="{$thumb|escape}" alt="{$row.thumb_product|escape}" width="40" height="40">
+								{/foreach}
+							{else}
+								<img src="{$row.thumb_url|escape}" alt="{$row.thumb_product|escape}" width="40" height="40">
+							{/if}
+						</div></td>
+						<td>{$row.reference|escape}</td>
+						<td><div class="mp-work-buyer">
+							<div>{$row.customer_name|default:'—'|escape}
+							{if $row.location}
+							<small class="smallText">{$row.location|escape}</small>
+							{/if}
+							</div>
+						</div></td>
+						<td class="mp-work-total">
+							<div>{$row.total_formatted|escape}</div>
+							<small class="smallText">{$row.date_list|escape}</small>
+						</td>
+						<td><div class="mp-work-cargo">
+							{if $row.cargo_logo_url}
+							<img src="{$row.cargo_logo_url|escape}" alt="{$row.cargo_name|escape}" height="30px" width="auto">
+							{elseif $row.cargo_name}
+							<span class="ps-order-card__cargo-name">{$row.cargo_name|escape}</span>
+							{else}—{/if}
+						</div></td>
+						<td><div class="mp-work-actions">
+							<select class="ps-order-status-select ps-status-select--{$row.status_class|escape}" data-order-id="{$row.id_order}" data-current="{$row.status}" aria-label="Sipariş durumu">
+								{foreach $statusOptions as $id => $label}
+									<option value="{$id}"{if $row.status == $id} selected{/if}>{$label|escape}</option>
+								{/foreach}
+							</select>
+						</div></td>
+						<td>
+							<a class="mp-work-more" href="{$adminUrl|escape}order-print?id={$row.id_order}&amp;auto=1" target="_blank" rel="noopener"><i data-lucide="printer" aria-hidden="true"></i></a>
+							<a class="mp-work-more" href="{$adminUrl|escape}order?id={$row.id_order}" aria-label="Sipariş detayını aç"><i data-lucide="search" aria-hidden="true"></i></a>
+							{if $row.package == 1 && $row.packed_at}
+								<span class="mp-work-more text-success" tabindex="0" role="img" title="Paketlendi: {$row.packed_at|date_format:'%d.%m.%Y %H:%M:%S'|escape}" aria-label="Paketlendi: {$row.packed_at|date_format:'%d.%m.%Y %H:%M:%S'|escape}"><i data-lucide="package-check" aria-hidden="true"></i></span>
+							{/if}
+						</td>
+					</tr>
+				{foreachelse}
+					<tr><td colspan="7" class="mp-work-empty">{'Order not found'|adminT}</td></tr>
+				{/foreach}
+				</tbody>
+			</table>
+		</div>
+		<footer class="mp-work-footer">
+			<span>{if $pagination.total}{$pagination.offset+1}–{$pagination.offset+$orders|@count} / {/if}{$pagination.total} {'orders'|adminT}</span>
+			<label>{'By Page'|adminT}
+				<select name="per_page" form="admOrdersFilterForm" class="form-select form-select-sm" onchange="this.form.requestSubmit()">
+					{foreach [25,50,100] as $size}<option value="{$size}"{if $pagination.per_page == $size} selected{/if}>{$size}</option>{/foreach}
+				</select>
+			</label>
+			{if $pagination.total_pages > 1}
+				<nav aria-label="Sipariş sayfaları">
+					{if $pagination.has_prev}<a class="mp-work-more" href="{$pagination.prev_url|escape}" aria-label="{'Previus'|adminT}"><i data-lucide="chevron-left" aria-hidden="true"></i></a>{/if}
+					<span>{$pagination.page} / {$pagination.total_pages}</span>
+					{if $pagination.has_next}<a class="mp-work-more" href="{$pagination.next_url|escape}" aria-label="{'Next'|adminT}"><i data-lucide="chevron-right" aria-hidden="true"></i></a>{/if}
+				</nav>
+			{/if}
+		</footer>
 	</div>
-</div>
+</section>
 
 <script>
 (function () {
+	var range = document.getElementById('admOrdersRange');
+	var dateFields = document.querySelectorAll('[data-order-custom-date]');
+	range.addEventListener('change', function () {
+		dateFields.forEach(function (field) { field.hidden = range.value !== 'custom'; });
+	});
+
 	var selectAll = document.getElementById('admOrdersSelectAll');
-	var bulkPrint = document.getElementById('admOrdersBulkPrint');
-	var printBase = '{$adminUrl|escape:'javascript'}order-print?auto=1&id=';
+	var rows = Array.from(document.querySelectorAll('.mp-order-workspace .adm-order-select'));
+	var printButton = document.getElementById('admOrdersPrintSelected');
 
-	function selectedIds() {
-		return Array.prototype.map.call(document.querySelectorAll('.adm-order-select:checked'), function (el) {
-			return el.value;
-		});
+	function checkedRows() {
+		return rows.filter(function (row) { return row.checked; });
 	}
-
-	function toggleDetail(id) {
-		var row = document.querySelector('.adm-order-row[data-order-id="' + id + '"]');
-		var detail = document.getElementById('adm-order-detail-' + id);
-		if (!detail) return;
-		var open = !detail.classList.contains('is-open');
-		detail.classList.toggle('is-open', open);
-		detail.hidden = !open;
-		if (row) row.classList.toggle('is-open', open);
-		if (window.lucide) window.lucide.createIcons();
+	function updateSelection() {
+		var count = checkedRows().length;
+		printButton.disabled = count === 0;
+		selectAll.checked = rows.length > 0 && count === rows.length;
+		selectAll.indeterminate = count > 0 && count < rows.length;
 	}
-
-	if (selectAll) {
-		selectAll.addEventListener('change', function () {
-			document.querySelectorAll('.adm-order-select').forEach(function (cb) {
-				cb.checked = selectAll.checked;
-			});
-		});
-	}
-
-	if (bulkPrint) {
-		bulkPrint.addEventListener('click', function () {
-			var ids = selectedIds();
-			if (!ids.length) {
-				if (window.AdminToast) {
-					AdminToast.show('{'Select at least one order'|adminT|escape:'javascript'}', 'warning');
-				}
-				return;
-			}
-			ids.forEach(function (id, index) {
-				window.setTimeout(function () {
-					window.open(printBase + encodeURIComponent(id), '_blank');
-				}, index * 350);
-			});
-		});
-	}
-
-	document.querySelectorAll('.adm-order-row').forEach(function (row) {
-		row.addEventListener('click', function (e) {
-			if (e.target.closest('a, button, input, select, .dropdown-menu, .adm-order-select-cell')) {
-				return;
-			}
-			toggleDetail(row.getAttribute('data-order-id'));
-		});
-		row.addEventListener('keydown', function (e) {
-			if (e.key === 'Enter' || e.key === ' ') {
-				e.preventDefault();
-				toggleDetail(row.getAttribute('data-order-id'));
-			}
-		});
+	selectAll.addEventListener('change', function () {
+		rows.forEach(function (row) { row.checked = selectAll.checked; });
+		updateSelection();
 	});
-
-	document.querySelectorAll('[data-order-expand]').forEach(function (btn) {
-		btn.addEventListener('click', function (e) {
-			e.stopPropagation();
-			toggleDetail(btn.getAttribute('data-order-expand'));
-		});
+	rows.forEach(function (row) { row.addEventListener('change', updateSelection); });
+	updateSelection();
+	printButton.addEventListener('click', function () {
+		var ids = checkedRows().map(function (row) { return row.value; });
+		if (ids.length) {
+			window.open({$adminUrl|js nofilter} + 'order-print?auto=1&ids=' + encodeURIComponent(ids.join(',')), '_blank', 'noopener');
+		}
 	});
-
-	if (window.lucide) {
-		window.lucide.createIcons();
-	}
 })();
 </script>

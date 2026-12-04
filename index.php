@@ -6,6 +6,8 @@
 	}
 
 	define('IN_SCRIPT', true);
+	require_once __DIR__ . '/core/ErrorPage.php';
+	ErrorPage::register();
 	require_once dirname(__FILE__) . '/config/settings.php';
 
 	if (UpdateInstaller::isMaintenance()) {
@@ -22,6 +24,7 @@
 	}
 
 	Routes::redirectPrestashopFrontIfNeeded();
+	SeoRedirect::applyRequest();
 
 	$container = Security::sanitizeContainerSlug((string) Tools::getValue('container'));
 
@@ -81,6 +84,12 @@
 	$css = $js = false;
 	$noLayout = false;
 
+	$seoContainer = Seo::resolvePageContainer($container);
+
+	if ($seoContainer !== '') {
+		$container = $seoContainer;
+	}
+
 	$filePath = dirname(__FILE__) . '/container/front/' . $container . '.php';
 
 	if (!file_exists($filePath)) {
@@ -104,6 +113,7 @@
 	}
 
 	if (file_exists($filePath)) {
+		Seo::redirectRenamedPage($container);
 		include $filePath;
 		if (!$skipPageRender) {
 			Lcp::assignPreload($container);

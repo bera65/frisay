@@ -13,6 +13,8 @@
 		return;
 	}
 
+	Seo::redirectIfNotCanonical(Brand::getUrl($brand));
+
 	$css = 'catalog.css';
 	$sort = (string) Tools::getValue('sort');
 	$currentPage = max(1, (int) Tools::getValue('page'));

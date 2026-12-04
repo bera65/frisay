@@ -82,6 +82,10 @@ class App
 			ini_set('display_startup_errors', '1');
 			error_reporting(E_ALL);
 		}
+
+		if (class_exists('ErrorPage', false)) {
+			ErrorPage::configure(self::isDebug(), $logFile);
+		}
 	}
 
 	public static function configureSession(): void

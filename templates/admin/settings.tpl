@@ -14,28 +14,31 @@
 	</div>
 {/if}
 
-<ul class="nav nav-tabs mb-3">
-	<li class="nav-item">
-		<a class="nav-link{if $settingsTab == 'general'} active{/if}" href="{$adminUrl}settings?tab=general">{'General'|adminT}</a>
-	</li>
-	<li class="nav-item">
-		<a class="nav-link{if $settingsTab == 'contact'} active{/if}" href="{$adminUrl}settings?tab=contact">{'Contact'|adminT}</a>
-	</li>
-	<li class="nav-item">
-		<a class="nav-link{if $settingsTab == 'email'} active{/if}" href="{$adminUrl}settings?tab=email">{'Email'|adminT}</a>
-	</li>
-	<li class="nav-item">
-		<a class="nav-link{if $settingsTab == 'orders'} active{/if}" href="{$adminUrl}settings?tab=orders">{'Order number'|adminT}</a>
-	</li>
-	<li class="nav-item">
-		<a class="nav-link{if $settingsTab == 'returns'} active{/if}" href="{$adminUrl}settings?tab=returns">{'Returns'|adminT}</a>
-	</li>
-	<li class="nav-item">
-		<a class="nav-link{if $settingsTab == 'payment'} active{/if}" href="{$adminUrl}settings?tab=payment">{'Payment'|adminT}</a>
-	</li>
-</ul>
+<section class="settings-workspace">
+	{if $settingsTab == 'overview'}
+	<header class="settings-workspace__header">
+		<label class="settings-catalog-search" for="settingsCatalogSearch"><i data-lucide="search"></i><input type="search" id="settingsCatalogSearch" placeholder="{'Search settings...'|adminT}" autocomplete="off"><kbd>ESC</kbd></label>
+		<a href="https://www.youtube.com/@frisaycom" target="_blank" rel="noopener noreferrer" class="settings-workspace__help-link"><i data-lucide="circle-play"></i> {'Help videos'|adminT}</a>
+	</header>
+	{/if}
 
-<div class="row g-4">
+{if $settingsTab == 'overview'}
+<div class="settings-catalog" aria-label="{'Site settings'|adminT}">
+	{foreach $settingsCatalog as $settingCard}
+	<a href="{$settingCard.url|escape}" class="settings-catalog__card settings-catalog__card--{$settingCard.tone|escape}" data-settings-card data-settings-search="{$settingCard.title|escape} {$settingCard.section|default:''|escape} {$settingCard.description|escape}">
+		<span class="settings-catalog__head">
+			<span class="settings-catalog__icon"><i data-lucide="{$settingCard.icon|escape}"></i></span>
+		<span class="settings-catalog__title"><strong>{$settingCard.title|escape}</strong><small>{if !empty($settingCard.section)}{$settingCard.section|escape}{else}{'Settings'|adminT}{/if}</small></span>
+		</span>
+		<span class="settings-catalog__description">{$settingCard.description|escape}</span>
+		<span class="settings-catalog__footer"><span>{'Manage'|adminT}</span><span class="settings-catalog__action"><i data-lucide="settings-2"></i> {'Configure'|adminT}</span></span>
+	</a>
+	{/foreach}
+</div>
+<p class="settings-catalog__empty" id="settingsCatalogEmpty" hidden><i data-lucide="search-x"></i> {'No settings matched your search.'|adminT}</p>
+{else}
+<a href="{$adminUrl}settings" class="settings-back-link"><i data-lucide="arrow-left"></i> {'All settings'|adminT}</a>
+<div class="row g-4 settings-workspace__layout">
 	<div class="col-lg-8">
 		<form method="post">
 			<input type="hidden" name="saveSettings" value="1">
@@ -43,53 +46,107 @@
 			<input type="hidden" name="settings_tab" value="{$settingsTab|escape}">
 
 			<div class="settings-tab-panel{if $settingsTab != 'general'} d-none{/if}">
-				<div class="admin-panel mb-4">
-					<h2 class="h6 mb-3">{'General'|adminT}</h2>
-					<div class="mb-3">
-						<label class="form-label">{$settingsKeys.SITE_NAME.label|adminT|escape}</label>
-						<input type="text" name="SITE_NAME" class="form-control" value="{$settingsValues.SITE_NAME|escape}">
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="settings"></i></span>
+	<h5 class="mb-0 fw-bold">{'General'|adminT}</h5>
+</div>
+					<div class="settings-form-row">
+						<label class="form-label" for="siteName">{$settingsKeys.SITE_NAME.label|adminT|escape}</label>
+						<input type="text" name="SITE_NAME" id="siteName" class="form-control" value="{$settingsValues.SITE_NAME|escape}">
 					</div>
-					<div class="mb-3">
-						<label class="form-label">{'Site visibility'|adminT}</label>
+					<div class="settings-form-row">
+						<label class="form-label" for="siteVisibilitySelect">{'Site visibility'|adminT}</label>
 						<select name="SITE_VISIBILITY" class="form-select" id="siteVisibilitySelect">
 							<option value="public"{if $settingsValues.SITE_VISIBILITY != 'members_only'} selected{/if}>{'Open to everyone'|adminT}</option>
 							<option value="members_only"{if $settingsValues.SITE_VISIBILITY == 'members_only'} selected{/if}>{'Members only'|adminT}</option>
 						</select>
 					</div>
 					<div id="membersOnlySettings"{if $settingsValues.SITE_VISIBILITY != 'members_only'} style="display:none"{/if}>
-						<div class="mb-3">
-							<label class="form-label">{'Member approval'|adminT}</label>
-							<select name="MEMBER_APPROVAL" class="form-select">
+						<div class="settings-form-row">
+							<label class="form-label" for="memberApproval">{'Member approval'|adminT}</label>
+							<select name="MEMBER_APPROVAL" id="memberApproval" class="form-select">
 								<option value="auto"{if $settingsValues.MEMBER_APPROVAL != 'manual'} selected{/if}>{'Auto approve (when registered)'|adminT}</option>
 								<option value="manual"{if $settingsValues.MEMBER_APPROVAL == 'manual'} selected{/if}>{'Admin approve (manual)'|adminT}</option>
 							</select>
 						</div>
-						<div class="mb-3">
-							<label class="form-label">{'Gate title'|adminT}</label>
-							<input type="text" name="GATE_TITLE" class="form-control" value="{$settingsValues.GATE_TITLE|escape}" placeholder="{'Members only'|adminT}">
-							<div class="form-text">{'Shown as the main headline on the members-only gate screen.'|adminT}</div>
+						<div class="settings-form-row">
+							<label class="form-label" for="gateTitle">{'Gate title'|adminT}</label>
+							<div><input type="text" name="GATE_TITLE" id="gateTitle" class="form-control" value="{$settingsValues.GATE_TITLE|escape}" placeholder="{'Members only'|adminT}"><div class="form-text">{'Shown as the main headline on the members-only gate screen.'|adminT}</div></div>
 						</div>
-						<div class="mb-3">
-							<label class="form-label">{'Gate features'|adminT}</label>
-							<textarea name="GATE_FEATURES" class="form-control" rows="3" placeholder="Antalya içi aynı gün ücretsiz teslimat&#10;₺1.500+ kargo bedava (Türkiye geneli)&#10;Eczacı ve tedarikçilere özel çözümler">{$settingsValues.GATE_FEATURES|escape}</textarea>
-							<div class="form-text">{'Each line will be shown as a feature with a check icon.'|adminT}</div>
+						<div class="settings-form-row">
+							<label class="form-label" for="gateFeatures">{'Gate features'|adminT}</label>
+							<div><textarea name="GATE_FEATURES" id="gateFeatures" class="form-control" rows="3" placeholder="Antalya içi aynı gün ücretsiz teslimat&#10;₺1.500+ kargo bedava (Türkiye geneli)&#10;Eczacı ve tedarikçilere özel çözümler">{$settingsValues.GATE_FEATURES|escape}</textarea><div class="form-text">{'Each line will be shown as a feature with a check icon.'|adminT}</div></div>
 						</div>
 					</div>
-					<div class="mb-3">
-						<label class="form-label">{'Store currency'|adminT}</label>
-						<p class="mb-2"><strong>{$shopCurrencyLabel|escape}</strong> <code>{$shopCurrencyCode|escape}</code></p>
-						<a href="{$adminUrl}currencies" class="btn btn-sm btn-outline-secondary">{'Manage currencies'|adminT}</a>
-						<div class="form-text mt-2">{'Use the currencies page to add units or change the active currency.'|adminT}</div>
+					<div class="settings-form-row">
+						<label class="form-label" for="shopCurrency">{$settingsKeys.SHOP_CURRENCY.label|adminT|escape}</label>
+						<div>
+							<select name="SHOP_CURRENCY" id="shopCurrency" class="form-select">
+								{foreach $currencyOptions as $currency}
+								<option value="{$currency.code|escape}"{if $settingsValues.SHOP_CURRENCY == $currency.code} selected{/if}>{$currency.label|escape} ({$currency.symbol|escape})</option>
+								{/foreach}
+							</select>
+							<div class="form-text">{'Manage currencies'|adminT}: <a href="{$adminUrl}currencies">{$shopCurrencyLabel|escape}</a></div>
+						</div>
 					</div>
-					<div class="mb-0">
+					<div class="settings-form-row">
+						<label class="form-label" for="defaultLanguage">{$settingsKeys.DEFAULT_LANG.label|adminT|escape}</label>
+						<select name="DEFAULT_LANG" id="defaultLanguage" class="form-select">
+							{foreach $languageOptions as $language}
+							<option value="{$language.code|escape}"{if $settingsValues.DEFAULT_LANG == $language.code} selected{/if}>{$language.label|escape}</option>
+							{/foreach}
+						</select>
+					</div>
+					<div class="settings-form-row">
 						<label class="form-label">{'Tax rates (VAT)'|adminT}</label>
-						<a href="{$adminUrl}taxes" class="btn btn-sm btn-outline-secondary">{'Manage tax rates'|adminT}</a>
-						<div class="form-text mt-2">{'Add or edit VAT rates used on products (e.g. 1%, 10%, 20%).'|adminT}</div>
+						<div><a href="{$adminUrl}taxes" class="btn btn-sm btn-outline-secondary">{'Manage tax rates'|adminT}</a><div class="form-text mt-2">{'Add or edit VAT rates used on products (e.g. 1%, 10%, 20%).'|adminT}</div></div>
+					</div>
+					<input type="hidden" name="SHOW_PRICES" value="0">
+					<div class="settings-form-row settings-form-row--switch">
+						<div class="form-label">{'Show prices'|adminT}</div>
+						<div class="form-check form-switch mb-0">
+						<input class="form-check-input" type="checkbox" name="SHOW_PRICES" value="1" id="showPrices"{if $settingsValues.SHOW_PRICES|default:'' == '1' || ($settingsValues.SHOW_PRICES|default:'' == '' && $settingsValues.PRICE_MEMBERS_ONLY|default:'' != '1')} checked{/if}>
+						<label class="form-check-label" for="showPrices">{'Show prices'|adminT}</label>
+						<div class="form-text">{'When prices are hidden, the price is left blank and add to cart is removed.'|adminT}</div>
+						</div>
+					</div>
+					<div class="settings-form-row settings-form-row--last">
+						<div class="form-label">{'Who can see hidden prices'|adminT}</div>
+						<div>
+						<div class="form-check">
+							<input class="form-check-input" type="radio" name="PRICE_AUDIENCE" id="priceAudienceAll" value="all"{if $settingsValues.PRICE_AUDIENCE|default:'all' != 'members'} checked{/if}>
+							<label class="form-check-label" for="priceAudienceAll">{'Hide prices from everyone'|adminT}</label>
+						</div>
+						<div class="form-check">
+							<input class="form-check-input" type="radio" name="PRICE_AUDIENCE" id="priceAudienceMembers" value="members"{if $settingsValues.PRICE_AUDIENCE|default:'' == 'members'} checked{/if}>
+							<label class="form-check-label" for="priceAudienceMembers">{'Only members can see prices'|adminT}</label>
+						</div>
+						<div class="form-text">{'Applies when prices are hidden. Members still see the price and can add to cart. Guests see neither.'|adminT}</div>
+						</div>
 					</div>
 				</div>
 
-				<div class="admin-panel mb-4">
-					<h2 class="h6 mb-3">{'Store status'|adminT}</h2>
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="gift"></i></span>
+	<h5 class="mb-0 fw-bold">{'Gift wrap'|adminT}</h5>
+</div>
+					<div class="settings-form-row">
+						<div class="form-label">{$settingsKeys.GIFT_WRAP_ENABLED.label|adminT|escape}</div>
+						<div class="form-check form-switch mb-0"><input type="checkbox" class="form-check-input" id="giftWrapEnabled" name="GIFT_WRAP_ENABLED" value="1"{if $settingsValues.GIFT_WRAP_ENABLED|default:'0' == '1'} checked{/if}><label class="form-check-label" for="giftWrapEnabled">{'Gift wrap'|adminT}</label></div>
+					</div>
+					<div class="settings-form-row settings-form-row--last">
+						<label class="form-label" for="giftWrapFee">{$settingsKeys.GIFT_WRAP_FEE.label|adminT|escape}</label>
+						<div><input type="text" id="giftWrapFee" name="GIFT_WRAP_FEE" class="form-control" value="{$settingsValues.GIFT_WRAP_FEE|default:'0'|escape}" inputmode="decimal"><div class="form-text">{'0 = free gift wrap. Shown at checkout when enabled.'|adminT}</div></div>
+					</div>
+				</div>
+
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="store"></i></span>
+	<h5 class="mb-0 fw-bold">{'Store status'|adminT}</h5>
+</div>
 					<input type="hidden" name="SHOP_ACTIVE" value="0">
 					<div class="form-check form-switch mb-3">
 						<input class="form-check-input" type="checkbox" name="SHOP_ACTIVE" value="1" id="shopActiveSwitch"{if $settingsValues.SHOP_ACTIVE != '0'} checked{/if}>
@@ -112,8 +169,11 @@
 			</div>
 
 			<div class="settings-tab-panel{if $settingsTab != 'contact'} d-none{/if}">
-				<div class="admin-panel mb-4">
-					<h2 class="h6 mb-3">{'Contact details'|adminT}</h2>
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="contact"></i></span>
+	<h5 class="mb-0 fw-bold">{'Contact details'|adminT}</h5>
+</div>
 					<div class="mb-3">
 						<label class="form-label">{$settingsKeys.CONTACT_EMAIL.label|adminT|escape}</label>
 						<input type="email" name="CONTACT_EMAIL" class="form-control" value="{$settingsValues.CONTACT_EMAIL|escape}">
@@ -131,11 +191,20 @@
 					</div>
 				</div>
 
-				<div class="admin-panel mb-4">
-					<h2 class="h6 mb-3">{'Store address'|adminT}</h2>
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="map-pin"></i></span>
+	<h5 class="mb-0 fw-bold">{'Store address'|adminT}</h5>
+</div>
 					<div class="mb-3">
 						<label class="form-label">{$settingsKeys.CONTACT_ADDRESS.label|adminT|escape}</label>
 						<textarea name="CONTACT_ADDRESS" class="form-control" rows="3" placeholder="{'Street, building, district...'|adminT}">{$settingsValues.CONTACT_ADDRESS|escape}</textarea>
+						<div class="form-text">{'The contact page map uses this address automatically.'|adminT}</div>
+					</div>
+					<div class="mb-3">
+						<label class="form-label">{$settingsKeys.CONTACT_MAP_EMBED.label|adminT|escape}</label>
+						<textarea name="CONTACT_MAP_EMBED" class="form-control" rows="3" placeholder="https://www.google.com/maps/embed?pb=...">{$settingsValues.CONTACT_MAP_EMBED|default:''|escape}</textarea>
+						<div class="form-text">{'Leave blank to pin the store address. If the pin is wrong, paste the embed code from Google Maps: Share, then Embed a map.'|adminT}</div>
 					</div>
 					<div class="row g-3 mb-3">
 						<div class="col-md-4">
@@ -163,8 +232,11 @@
 					</div>
 				</div>
 
-				<div class="admin-panel mb-4">
-					<h2 class="h6 mb-3">{'Social media links'|adminT}</h2>
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="share-2"></i></span>
+	<h5 class="mb-0 fw-bold">{'Social media links'|adminT}</h5>
+</div>
 					<p class="small text-muted mb-3">{'Used in the site footer and schema markup. Leave blank to hide.'|adminT}</p>
 					<div class="row g-3">
 						<div class="col-md-6">
@@ -200,8 +272,11 @@
 			</div>
 
 			<div class="settings-tab-panel{if $settingsTab != 'email'} d-none{/if}">
-				<div class="admin-panel mb-4">
-					<h2 class="h6 mb-3">{'Email delivery'|adminT}</h2>
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="mail"></i></span>
+	<h5 class="mb-0 fw-bold">{'Email delivery'|adminT}</h5>
+</div>
 					<div class="mb-3">
 						<label class="form-label">{$settingsKeys.MAIL_DRIVER.label|adminT|escape}</label>
 						<select name="MAIL_DRIVER" class="form-select" id="mailDriverSelect">
@@ -263,8 +338,11 @@
 					</div>
 				</div>
 
-				<div class="admin-panel mb-4">
-					<h2 class="h6 mb-2">{'Email template'|adminT}</h2>
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="file-text"></i></span>
+	<h5 class="mb-0 fw-bold">{'Email template'|adminT}</h5>
+</div>
 					<p class="small text-muted mb-3">{'All outgoing emails use the same layout: fixed header and footer, with dynamic content in the middle. Order notifications, welcome emails, campaigns and test mails all share this structure.'|adminT}</p>
 
 					<div class="mb-3">
@@ -291,8 +369,11 @@
 			</div>
 
 			<div class="settings-tab-panel{if $settingsTab != 'orders'} d-none{/if}">
-				<div class="admin-panel mb-4">
-					<h2 class="h6 mb-3">{'Order number'|adminT}</h2>
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="hash"></i></span>
+	<h5 class="mb-0 fw-bold">{'Order number'|adminT}</h5>
+</div>
 					<p class="small text-muted">{'Store, POS and online orders use the same numbering rule. Set a prefix (ECZ, EST, etc.) to distinguish sites.'|adminT}</p>
 					<div class="row g-3">
 						<div class="col-md-3">
@@ -320,78 +401,130 @@
 						<span class="text-muted ms-2">{'The next order number will look like this.'|adminT}</span>
 					</div>
 				</div>
-				<div class="admin-panel mb-4">
-					<h2 class="h6 mb-3">{'Gift wrap'|adminT}</h2>
-					<div class="form-check form-switch mb-3">
-						<input type="checkbox" class="form-check-input" id="giftWrapEnabled" name="GIFT_WRAP_ENABLED" value="1"{if $settingsValues.GIFT_WRAP_ENABLED|default:'0' == '1'} checked{/if}>
-						<label class="form-check-label" for="giftWrapEnabled">{$settingsKeys.GIFT_WRAP_ENABLED.label|adminT|escape}</label>
-					</div>
-					<div class="mb-0" style="max-width:220px">
-						<label class="form-label">{$settingsKeys.GIFT_WRAP_FEE.label|adminT|escape}</label>
-						<input type="text" name="GIFT_WRAP_FEE" class="form-control" value="{$settingsValues.GIFT_WRAP_FEE|default:'0'|escape}" inputmode="decimal">
-						<div class="form-text">{'0 = free gift wrap. Shown at checkout when enabled.'|adminT}</div>
-					</div>
-				</div>
-				<div class="admin-panel mb-4">
-					<h2 class="h6 mb-3">{'Checkout success note'|adminT}</h2>
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="message-square-check"></i></span>
+	<h5 class="mb-0 fw-bold">{'Checkout success note'|adminT}</h5>
+</div>
 					<p class="small text-muted">{'Shown on the payment accepted page as a success message.'|adminT}</p>
 					<textarea name="ORDER_SUCCESS_NOTE" class="form-control" rows="3" maxlength="500" placeholder="Siparişler aynı gün saat 16:00'a kadar kargoya verilir">{$settingsValues.ORDER_SUCCESS_NOTE|escape}</textarea>
 				</div>
 			</div>
 
 			<div class="settings-tab-panel{if $settingsTab != 'returns'} d-none{/if}">
-				<div class="admin-panel mb-4">
-					<h2 class="h6 mb-3">{'Returns'|adminT}</h2>
-					<div class="mb-0">
-						<label class="form-label">{$settingsKeys.RETURN_REQUEST_DAYS.label|adminT|escape}</label>
-						<input type="number" min="0" max="365" name="RETURN_REQUEST_DAYS" class="form-control" value="{$settingsValues.RETURN_REQUEST_DAYS|escape}">
-						<div class="form-text">{'Customers can open return requests only for <strong>delivered</strong> orders within this many days after delivery. 0 = disabled.'|adminT nofilter}</div>
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="refresh-ccw"></i></span>
+	<h5 class="mb-0 fw-bold">{'Returns'|adminT}</h5>
+</div>
+					<div class="settings-form-row settings-form-row--last">
+						<label class="form-label" for="returnRequestDays">{$settingsKeys.RETURN_REQUEST_DAYS.label|adminT|escape}</label>
+						<div><input type="number" min="0" max="365" id="returnRequestDays" name="RETURN_REQUEST_DAYS" class="form-control" value="{$settingsValues.RETURN_REQUEST_DAYS|escape}"><div class="form-text">{'Customers can open return requests only for <strong>delivered</strong> orders within this many days after delivery. 0 = disabled.'|adminT nofilter}</div></div>
 					</div>
 				</div>
 			</div>
 
 			<div class="settings-tab-panel{if $settingsTab != 'payment'} d-none{/if}">
-				<div class="admin-panel mb-4">
-					<h2 class="h6 mb-3">{'Payment'|adminT}</h2>
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="credit-card"></i></span>
+	<h5 class="mb-0 fw-bold">{'Payment'|adminT}</h5>
+</div>
 					<p class="small text-muted">{'Default payment and cargo are pre-selected at checkout. For you products appear on the cart page.'|adminT}</p>
-					<div class="mb-3">
-						<label class="form-label">{$settingsKeys.DEFAULT_PAYMENT_METHOD.label|adminT|escape}</label>
-						<select name="DEFAULT_PAYMENT_METHOD" class="form-select">
+					<div class="settings-form-row">
+						<label class="form-label" for="defaultPaymentMethod">{$settingsKeys.DEFAULT_PAYMENT_METHOD.label|adminT|escape}</label>
+						<select name="DEFAULT_PAYMENT_METHOD" id="defaultPaymentMethod" class="form-select">
 							<option value="">{'Select'|adminT}</option>
 							{foreach $paymentMethods as $method}
 							<option value="{$method.id|escape}"{if $settingsValues.DEFAULT_PAYMENT_METHOD == $method.id} selected{/if}>{$method.label|escape}</option>
 							{/foreach}
 						</select>
 					</div>
-					<div class="mb-0">
-						<label class="form-label">{$settingsKeys.DEFAULT_CARGO_ID.label|adminT|escape}</label>
-						<select name="DEFAULT_CARGO_ID" class="form-select">
+					<div class="settings-form-row">
+						<label class="form-label" for="defaultCargo">{$settingsKeys.DEFAULT_CARGO_ID.label|adminT|escape}</label>
+						<select name="DEFAULT_CARGO_ID" id="defaultCargo" class="form-select">
 							<option value="0">{'Select'|adminT}</option>
 							{foreach $cargoCompanies as $cargoRow}
 							<option value="{$cargoRow.id_cargo}"{if $settingsValues.DEFAULT_CARGO_ID == $cargoRow.id_cargo} selected{/if}>{$cargoRow.name|escape}</option>
 							{/foreach}
 						</select>
 					</div>
+					<div class="settings-form-row settings-form-row--last">
+						<label class="form-label" for="defaultCargoDay">{$settingsKeys.CARGO_DAY.label|adminT|escape}</label>
+						<div>
+							<input type="number" min="0" step="1" id="defaultCargoDay" name="CARGO_DAY" class="form-control" value="{$settingsValues.CARGO_DAY|default:0|escape}">
+							<div class="form-text">{'Applies when the product lead time is 0. Set to 0 to hide the default dispatch time.'|adminT|escape}</div>
+						</div>
+					</div>
 				</div>
-				<div class="admin-panel mb-4" id="sanaOzelPicker" data-search-url="{$productSearchUrl|escape}" data-token="{$adminToken|escape}">
-					<h2 class="h6 mb-3">{'For you products'|adminT}</h2>
-					<p class="small text-muted">{'These products are shown in the For you tab on the cart page.'|adminT}</p>
-					<input type="hidden" name="SANA_OZEL_PRODUCT_IDS" id="sanaOzelIds" value="{$settingsValues.SANA_OZEL_PRODUCT_IDS|escape}">
-					<label class="form-label">{'Search products...'|adminT}</label>
-					<input type="search" class="form-control mb-2" id="sanaOzelSearch" placeholder="{'Search products...'|adminT}" autocomplete="off">
-					<div id="sanaOzelResults" class="mb-3"></div>
-					<ul class="list-group" id="sanaOzelList">
+				<div class="integration-card mb-4" id="sanaOzelPicker" data-search-url="{$productSearchUrl|escape}" data-token="{$adminToken|escape}">
+					<div class="settings-form-row settings-form-row--last">
+						<div class="form-label">{'For you products'|adminT}</div>
+						<div>
+							<p class="small text-muted mb-3">{'These products are shown in the For you tab on the cart page.'|adminT}</p>
+							<input type="hidden" name="SANA_OZEL_PRODUCT_IDS" id="sanaOzelIds" value="{$settingsValues.SANA_OZEL_PRODUCT_IDS|escape}">
+							<label class="form-label" for="sanaOzelSearch">{'Search products...'|adminT}</label>
+							<input type="search" class="form-control mb-2" id="sanaOzelSearch" placeholder="{'Search products...'|adminT}" autocomplete="off">
+							<div id="sanaOzelResults" class="mb-3"></div>
+							<ul class="list-group" id="sanaOzelList">
 						{foreach $sanaOzelProducts as $p}
 						<li class="list-group-item d-flex justify-content-between align-items-center" data-id="{$p.id_product}">
 							<span><strong>#{$p.id_product}</strong> {$p.product_name|escape} <span class="text-muted small">{$p.price_formatted|escape}</span></span>
 							<button type="button" class="btn btn-sm btn-outline-danger" data-remove-sana>×</button>
 						</li>
 						{/foreach}
-					</ul>
+							</ul>
+						</div>
+					</div>
 				</div>
 			</div>
 
-			<button type="submit" class="btn btn-dark">{'Save'|adminT}</button>
+			<div class="settings-tab-panel{if $settingsTab != 'debug'} d-none{/if}">
+				<div class="integration-card mb-4">
+					<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="bug"></i></span>
+	<h5 class="mb-0 fw-bold">{'Debugging'|adminT}</h5>
+</div>
+					<div class="settings-form-row settings-form-row--last">
+						<label class="form-label" for="perfDebugMode">{'Error display'|adminT}</label>
+						<div>
+							<select class="form-select" id="perfDebugMode" name="perf_debug_mode">
+								<option value="env"{if $perfDebugMode == 'env'} selected{/if}>{'Use env.php setting (currently:'|adminT} {if $perfEnvDebug}{'on'|adminT}{else}{'off'|adminT}{/if})</option>
+								<option value="1"{if $perfDebugMode == '1'} selected{/if}>{'On — PHP errors on screen'|adminT}</option>
+								<option value="0"{if $perfDebugMode == '0'} selected{/if}>{'Off — errors hidden, written to log file'|adminT}</option>
+							</select>
+							<div class="debug-mode-status">
+								<span>{'Current status:'|adminT}</span>
+								{if $perfDebugActive}<b class="debug-mode-status__warning"><i data-lucide="triangle-alert"></i> {'Debugging enabled'|adminT}</b>{else}<b class="debug-mode-status__safe"><i data-lucide="shield-check"></i> {'Production mode'|adminT}</b>{/if}
+							</div>
+							<p class="form-text mb-0">{'Turn error display off on a live store. Errors are still written to the PHP log.'|adminT}</p>
+							{if $perfDebugActive}
+								<a class="btn btn-outline-secondary btn-sm mt-2" href="{$adminUrl|escape}debug-error" target="_blank" rel="noopener">Hata sayfasını test et</a>
+							{/if}
+						</div>
+					</div>
+				</div>
+
+				<div class="integration-card mb-4 debug-log-panel">
+					<div class="debug-log-panel__head">
+						<div><h2 class="h6">{'PHP error log'|adminT}</h2><p><code>logs/php-error.log</code></p></div>
+						{if $phpErrorLog.exists}<span>{'Updated:'|adminT} {$phpErrorLog.modified|escape} · {$phpErrorLog.size|number_format:0:',':'.'} B</span>{/if}
+					</div>
+					{if $phpErrorLog.content}
+						{if $phpErrorLog.truncated}<p class="debug-log-panel__notice"><i data-lucide="info"></i> {'Showing the most recent log records.'|adminT}</p>{/if}
+						<pre class="debug-log-panel__content">{$phpErrorLog.content|escape}</pre>
+					{elseif $phpErrorLog.exists}
+						<div class="debug-log-panel__empty"><i data-lucide="circle-check"></i><span>{'The error log is currently empty.'|adminT}</span></div>
+					{else}
+						<div class="debug-log-panel__empty"><i data-lucide="file-warning"></i><span>{'No PHP error log has been created yet.'|adminT}</span></div>
+					{/if}
+				</div>
+			</div>
+
+			<div class="settings-savebar">
+				<span><i data-lucide="circle-check"></i> {'Changes are saved securely.'|adminT}</span>
+				<button type="submit" class="btn btn-primary"><i data-lucide="save"></i> {'Save'|adminT}</button>
+			</div>
 		</form>
 
 		{if $settingsTab == 'email'}
@@ -417,19 +550,28 @@
 
 	<div class="col-lg-4">
 		{if $settingsTab == 'general'}
-		<div class="admin-panel">
-			<h2 class="h6 mb-3">{'Read only'|adminT}</h2>
+		<div class="integration-card">
+			<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="lock"></i></span>
+	<h5 class="mb-0 fw-bold">{'Read only'|adminT}</h5>
+</div>
 			<p class="small mb-2"><strong>{'Domain:'|adminT}</strong> {$readOnlySettings.DOMAIN|escape}</p>
 			<p class="small mb-0"><strong>{'Folder:'|adminT}</strong> {$readOnlySettings.FOLDER|escape}</p>
 			<p class="text-muted small mt-3 mb-0">{'Domain and folder must be changed directly in the database.'|adminT}</p>
 		</div>
-		<div class="admin-panel mt-4">
-			<h2 class="h6 mb-3">{'Web API'|adminT}</h2>
+		<div class="integration-card mt-4">
+			<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="code"></i></span>
+	<h5 class="mb-0 fw-bold">{'Web API'|adminT}</h5>
+</div>
 			<p class="small text-muted mb-2">{'Partner API keys and permissions are managed on a separate page.'|adminT}</p>
 			<a href="{$adminUrl}/api" class="btn btn-dark btn-sm">{'Go to API settings'|adminT}</a>
 		</div>
-		<div class="admin-panel mt-4">
-			<h2 class="h6 mb-3">{'Store status'|adminT}</h2>
+		<div class="integration-card mt-4">
+			<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="store"></i></span>
+	<h5 class="mb-0 fw-bold">{'Store status'|adminT}</h5>
+</div>
 			{if $shopIsActive}
 			<p class="small mb-0"><span class="badge text-bg-success">{'Active'|adminT}</span> {'Storefront is open to all visitors.'|adminT}</p>
 			{else}
@@ -437,15 +579,21 @@
 			{/if}
 		</div>
 		{elseif $settingsTab == 'email'}
-		<div class="admin-panel">
-			<h2 class="h6 mb-3">{'Email template preview'|adminT}</h2>
+		<div class="integration-card">
+			<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="file-text"></i></span>
+	<h5 class="mb-0 fw-bold">{'Email template preview'|adminT}</h5>
+</div>
 			<p class="small text-muted mb-2">{'Sample email with current header and footer settings.'|adminT}</p>
 			<div class="border rounded overflow-hidden bg-white" style="max-height:420px;overflow-y:auto;">
 				<iframe title="{'Email template preview'|adminT|escape}" srcdoc="{$mailTemplatePreview|escape:'html'}" style="width:100%;height:380px;border:0;background:#fff;"></iframe>
 			</div>
 		</div>
-		<div class="admin-panel mt-4">
-			<h2 class="h6 mb-3">{'Email info'|adminT}</h2>
+		<div class="integration-card mt-4">
+			<div class="integration-section__header d-flex align-items-center gap-3 mb-3">
+	<span class="integration-section__number"><i data-lucide="info"></i></span>
+	<h5 class="mb-0 fw-bold">{'Email info'|adminT}</h5>
+</div>
 			<ul class="small text-muted mb-0 ps-3">
 				<li><strong>PHP mail():</strong> {'Hosting server mail() function'|adminT}</li>
 				<li><strong>SMTP:</strong> {'External server such as frisay.com'|adminT}</li>
@@ -456,9 +604,31 @@
 		{/if}
 	</div>
 </div>
+{/if}
+</section>
 
 <script>
 (function () {
+	var settingsCatalogSearch = document.getElementById('settingsCatalogSearch');
+	var settingsCatalogEmpty = document.getElementById('settingsCatalogEmpty');
+	var settingsCards = document.querySelectorAll('[data-settings-card]');
+	if (settingsCatalogSearch && settingsCards.length) {
+		function filterSettingsCatalog() {
+			var query = settingsCatalogSearch.value.trim().toLocaleLowerCase();
+			var visible = 0;
+			settingsCards.forEach(function (card) {
+				var matches = !query || (card.getAttribute('data-settings-search') || '').toLocaleLowerCase().indexOf(query) !== -1;
+				card.hidden = !matches;
+				if (matches) visible++;
+			});
+			if (settingsCatalogEmpty) settingsCatalogEmpty.hidden = visible > 0;
+		}
+		settingsCatalogSearch.addEventListener('input', filterSettingsCatalog);
+		settingsCatalogSearch.addEventListener('keydown', function (event) {
+			if (event.key === 'Escape') { settingsCatalogSearch.value = ''; filterSettingsCatalog(); settingsCatalogSearch.blur(); }
+		});
+	}
+
 	var select = document.getElementById('mailDriverSelect');
 	var smtpFields = document.getElementById('smtpFields');
 	var phpHint = document.getElementById('phpMailHint');

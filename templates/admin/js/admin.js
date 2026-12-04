@@ -97,7 +97,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
 	initSidebarCollapse();
 	initSidebarAccordion();
-	initAdminFavorites();
 	initModuleListFilters();
 	initAdminConfirmBindings();
 	initAdminBusyBindings();
@@ -307,8 +306,6 @@ function initSidebarAccordion() {
 		try {
 			activeItem.scrollIntoView({ block: 'nearest' });
 		} catch (e) {}
-	} else {
-		openOnly(groups[0]);
 	}
 }
 
@@ -316,6 +313,9 @@ function initAdminFavorites() {
 	var cfg = window.__adminFavorites || {};
 	var menu = document.getElementById('adminSidebarMenu');
 	if (!menu) {
+		return;
+	}
+	if (menu.classList.contains('sidebar-menu--sopyo')) {
 		return;
 	}
 

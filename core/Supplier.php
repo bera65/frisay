@@ -46,7 +46,7 @@ class Supplier
 		return $row ?: null;
 	}
 
-	public static function getAdminList(int $activeFilter = -1, int $limit = 100, int $offset = 0): array
+	public static function getAdminList(int $activeFilter = -1, int $limit = 100, int $offset = 0, string $search = ''): array
 	{
 		self::ensureSchema();
 
@@ -56,6 +56,13 @@ class Supplier
 		if ($activeFilter >= 0) {
 			$sql .= ' AND active = ?';
 			$params[] = $activeFilter;
+		}
+
+		$search = trim($search);
+
+		if ($search !== '') {
+			$sql .= ' AND supplier_name LIKE ?';
+			$params[] = '%' . $search . '%';
 		}
 
 		$sql .= ' ORDER BY supplier_name ASC LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset;

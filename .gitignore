@@ -44,6 +44,8 @@ img/invoices/*
 # Dijital ürün dosyaları
 storage/digital/*
 !storage/digital/index.php
+storage/theme-edit/
+templates/*/.theme-edit-*.tpl
 
 # IDE / OS
 .idea/

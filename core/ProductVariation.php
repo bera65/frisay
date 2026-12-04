@@ -245,9 +245,166 @@ class ProductVariation
 		return $parsed;
 	}
 
-	/** Mağaza ürün sayfası için varyasyon verisi (özellik grupları: Renk, Beden …) */
-	public static function getForStorefront(int $idProduct, float $basePrice): array
+	/**
+	 * Liste kartlarında varyasyonlu ürünün görünen fiyatı: stoktaki en ucuz kombinasyon.
+	 *
+	 * @param array<int, array<string, mixed>> $rows enrich edilmiş ürün satırları
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function applyListDisplayPrices(array $rows): array
 	{
+		$ids = [];
+
+		foreach ($rows as $row) {
+			if (!empty($row['has_variations'])) {
+				$ids[] = (int) ($row['id_product'] ?? 0);
+			}
+		}
+
+		$ids = array_values(array_unique(array_filter($ids)));
+
+		if ($ids === []) {
+			return $rows;
+		}
+
+		self::ensureSchema();
+		$placeholders = implode(',', array_fill(0, count($ids), '?'));
+		$variations = DB::execute(
+			'SELECT * FROM product_variations WHERE active = 1 AND id_product IN (' . $placeholders . ')',
+			$ids
+		) ?: [];
+		$byProduct = [];
+
+		foreach ($variations as $variation) {
+			$normalized = self::normalizeRow($variation);
+			$byProduct[(int) $normalized['id_product']][] = $normalized;
+		}
+
+		foreach ($rows as &$row) {
+			$idProduct = (int) ($row['id_product'] ?? 0);
+			$list = $byProduct[$idProduct] ?? [];
+
+			if ($list === []) {
+				continue;
+			}
+
+			$basePrice = (float) ($row['price'] ?? 0);
+			$candidates = [];
+
+			foreach ($list as $variation) {
+				$stock = (int) ($variation['stock'] ?? 0);
+				$candidates[] = [
+					'price' => self::storefrontItemPrice($variation, $basePrice),
+					'in_stock' => $stock > 0,
+				];
+			}
+
+			$pool = array_values(array_filter(
+				$candidates,
+				static function (array $item): bool {
+					return !empty($item['in_stock']);
+				}
+			));
+
+			if ($pool === []) {
+				$pool = $candidates;
+			}
+
+			usort(
+				$pool,
+				static function (array $a, array $b): int {
+					return ((float) $a['price']) <=> ((float) $b['price']);
+				}
+			);
+
+			$price = (float) ($pool[0]['price'] ?? $basePrice);
+			$suffix = (string) ($row['price_unit_suffix'] ?? '');
+			$oldPrice = self::storefrontOldPrice(
+				$price,
+				(float) ($row['price_before_group_discount'] ?? $basePrice),
+				(float) ($row['old_price'] ?? 0),
+				(string) ($row['variation_discount_mode'] ?? 'amount')
+			);
+			$row['price'] = $price;
+			$row['price_formatted'] = Tools::displayPrice($price) . $suffix;
+			$row['old_price'] = $oldPrice;
+			$row['has_discount'] = $oldPrice > $price;
+			$row['old_price_formatted'] = $row['has_discount'] ? Tools::displayPrice($oldPrice) . $suffix : '';
+
+			$row = PriceVisibility::applyToRow($row);
+		}
+		unset($row);
+
+		return $rows;
+	}
+
+	public static function pickDefaultStorefrontItem(array $items): ?array
+	{
+		if ($items === []) {
+			return null;
+		}
+
+		$pool = array_values(array_filter(
+			$items,
+			static function (array $item): bool {
+				return !empty($item['in_stock']);
+			}
+		));
+
+		if ($pool === []) {
+			$pool = $items;
+		}
+
+		usort(
+			$pool,
+			static function (array $a, array $b): int {
+				return ((float) ($a['price'] ?? 0)) <=> ((float) ($b['price'] ?? 0));
+			}
+		);
+
+		return $pool[0] ?? null;
+	}
+
+	private static function storefrontItemPrice(array $variation, float $basePriceGroupApplied): float
+	{
+		$hasOwnPrice = isset($variation['price'])
+			&& $variation['price'] !== null
+			&& $variation['price'] !== '';
+
+		if ($hasOwnPrice) {
+			$raw = max(0.0, (float) $variation['price']);
+
+			return class_exists('GroupPricing', false)
+				? GroupPricing::apply($raw)
+				: $raw;
+		}
+
+		return max(0.0, $basePriceGroupApplied);
+	}
+
+	private static function storefrontOldPrice(float $price, float $basePrice, float $oldPrice, string $mode): float
+	{
+		if ($oldPrice <= $basePrice || $oldPrice <= 0) {
+			return 0.0;
+		}
+
+		$referencePrice = $mode === 'percentage' && $basePrice > 0
+			? $price * ($oldPrice / $basePrice)
+			: $price + ($oldPrice - $basePrice);
+		$referencePrice = round($referencePrice, 2);
+
+		return $referencePrice > $price ? $referencePrice : 0.0;
+	}
+
+	/** Mağaza ürün sayfası için varyasyon verisi (özellik grupları: Renk, Beden …) */
+	public static function getForStorefront(
+		int $idProduct,
+		float $basePrice,
+		float $referenceOldPrice = 0.0,
+		float $havalePercent = 0.0,
+		?float $basePriceBeforeGroupDiscount = null,
+		string $discountMode = 'amount'
+	): array {
 		self::ensureSchema();
 
 		$variations = self::getByProduct($idProduct, true);
@@ -315,18 +472,32 @@ class ProductVariation
 				continue;
 			}
 
-			$price = self::getEffectivePrice($variation, $basePrice);
+			$price = self::storefrontItemPrice($variation, $basePrice);
 			$stock = max(0, (int) ($variation['stock'] ?? 0));
+			$refOld = self::storefrontOldPrice(
+				$price,
+				$basePriceBeforeGroupDiscount ?? $basePrice,
+				$referenceOldPrice,
+				$discountMode
+			);
+			$hasDiscount = $refOld > $price;
+			$havalePct = max(0.0, $havalePercent);
 
-			$items[] = [
+			$items[] = PriceVisibility::applyToRow([
 				'id_variation' => (int) ($variation['id_variation'] ?? 0),
 				'options' => $canonicalOptions,
 				'sku' => (string) ($variation['sku'] ?? ''),
 				'stock' => $stock,
 				'price' => $price,
 				'price_formatted' => Tools::displayPrice($price),
+				'old_price' => $hasDiscount ? $refOld : 0.0,
+				'has_discount' => $hasDiscount,
+				'old_price_formatted' => $hasDiscount ? Tools::displayPrice($refOld) : '',
+				'havale_price_formatted' => ($havalePct > 0 && $price > 0)
+					? Tools::displayPrice($price * (1 - $havalePct / 100))
+					: '',
 				'in_stock' => $stock > 0,
-			];
+			]);
 		}
 
 		$groupList = [];
@@ -847,7 +1018,9 @@ class ProductVariation
 			return ['success' => true, 'unchanged' => true, 'id' => $idVariation];
 		}
 
-		DB::update('product_variations', $row, 'id_variation = :where_id', ['where_id' => $idVariation]);
+		if (DB::update('product_variations', $row, 'id_variation = :where_id', ['where_id' => $idVariation]) === false) {
+			return ['success' => false, 'message' => 'Varyasyon güncellenemedi'];
+		}
 
 		if (isset($row['stock'])) {
 			self::syncProductStock((int) $existing['id_product']);

@@ -13,8 +13,9 @@
 					<span class="ml-toolbar-label">{'Actions'|adminT}</span>
 					<button type="button" class="btn btn-sm btn-outline-dark" data-ml-upload-btn title="{'Add new file'|adminT}">{'+ Add file'|adminT}</button>
 					<button type="button" class="btn btn-sm btn-outline-secondary" data-ml-mkdir title="{'New folder'|adminT}">{'+ Folder'|adminT}</button>
-					<button type="button" class="btn btn-sm btn-outline-secondary" data-ml-home-media title="{'Media folder'|adminT}">{'Media'|adminT}</button>
-					<input type="file" data-ml-upload accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
+					<button type="button" class="btn btn-sm btn-outline-secondary" data-ml-home="media" title="{'Media folder'|adminT}">{'Media'|adminT}</button>
+					<button type="button" class="btn btn-sm btn-outline-secondary" data-ml-home="document">{'Document folder'|adminT}</button>
+					<input type="file" data-ml-upload accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.zip,.txt,.doc,.docx" multiple hidden>
 				</div>
 				<div class="ml-toolbar-group ms-auto">
 					<span class="ml-toolbar-label">{'Filters'|adminT}</span>

@@ -1,21 +1,20 @@
-<div class="compact-filter-bar admin-panel">
-	<form method="get" action="{$adminUrl}cancellations" id="admCancelFilterForm" class="compact-filter-form">
-		<select id="cn_status" name="status" class="compact-filter-select" aria-label="{'Status'|adminT}">
-			<option value="0"{if $statusFilter == 0} selected{/if}>{'Status'|adminT}: {'All'|adminT}</option>
-			{foreach $statusOptions as $statusId => $statusLabel}<option value="{$statusId}"{if $statusFilter == $statusId} selected{/if}>{'Status'|adminT}: {$statusLabel|escape}</option>{/foreach}
-		</select>
-		<button type="submit" class="compact-filter-submit">{'Filter'|adminT}</button>
-		<a href="{$adminUrl}cancellations" class="compact-filter-clear">{'Clear'|adminT}</a>
-		<span class="compact-filter-spacer"></span>
-	</form>
-</div>
-{include file='admin/partials/compact-filter-styles.tpl'}
 
-<div class="ps-panel">
-	<div class="ps-panel__head ps-panel__head--split">
-		<h2>{'Cancellations'|adminT} {if $cancellationsTotal > 0}<span class="ps-panel__count">({$cancellationsTotal})</span>{/if}</h2>
-	</div>
-	<div class="ps-panel__body p-0">
+<div class="admin-panel p-0">
+	<form method="get" action="{$adminUrl}cancellations" id="admCancelFilterForm" class="ord-quick">
+		<input type="search" name="customer" value="{$cancelFilters.customer|escape}" placeholder="{'Customer'|adminT}" aria-label="{'Customer'|adminT}">
+		<input type="search" name="order" value="{$cancelFilters.order|escape}" placeholder="{'Order'|adminT}" aria-label="{'Order'|adminT}">
+		<select name="status" aria-label="{'Status'|adminT}">
+			<option value="0"{if $statusFilter == 0} selected{/if}>{'Status'|adminT}</option>
+			{foreach $statusOptions as $statusId => $statusLabel}
+			<option value="{$statusId}"{if $statusFilter == $statusId} selected{/if}>{$statusLabel|escape}</option>
+			{/foreach}
+		</select>
+		<button type="submit" class="btn btn-primary">{'Filter'|adminT}</button>
+		{if $cancelFilters.customer != '' || $cancelFilters.order != '' || $statusFilter > 0}
+		<a href="{$adminUrl}cancellations" class="btn btn-outline-secondary">{'Clear'|adminT}</a>
+		{/if}
+	</form>
+	<div class="p-0">
 		{if $cancellations|@count}
 		<div class="table-responsive">
 			<table class="table table-hover mb-0">

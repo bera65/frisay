@@ -104,7 +104,8 @@
 			$guestRegisterError = translate('Invalid request, please refresh and try again');
 		} else {
 			$password = (string) Tools::getValue('password');
-			$password2 = (string) Tools::getValue('password2');
+			// The order already contains verified contact details; only a password is needed here.
+			$password2 = (string) Tools::getValue('password2', $password);
 
 			if ($password !== $password2) {
 				$guestRegisterError = translate('Passwords do not match');

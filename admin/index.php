@@ -6,6 +6,8 @@
 	}
 
 	define('IN_SCRIPT', true);
+	require_once dirname(__DIR__) . '/core/ErrorPage.php';
+	ErrorPage::register();
 	require_once dirname(__DIR__) . '/config/admin_bootstrap.php';
 
 	$container = Security::sanitizeContainerSlug((string) Tools::getValue('container'));

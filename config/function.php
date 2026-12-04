@@ -73,6 +73,10 @@
 		}
 		public static function displayPrice($price)
 		{
+			if (class_exists('PriceVisibility') && PriceVisibility::shouldHide()) {
+				return PriceVisibility::message();
+			}
+
 			if (!class_exists('Currency', false)) {
 				require_once dirname(__DIR__) . '/core/Currency.php';
 			}

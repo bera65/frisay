@@ -11,9 +11,6 @@
 	$stats = Performance::getStats();
 	$stats['compile_size_kb'] = number_format($stats['compile_bytes'] / 1024, 1);
 	$stats['page_size_kb'] = number_format($stats['page_bytes'] / 1024, 1);
-	$debugMode = Performance::getDebugMode();
-	$debugActive = App::isDebug();
-	$envDebug = App::isDebugFromEnv();
 
 	if (Tools::isSubmit('savePerformance')) {
 		$postToken = (string) Tools::getValue('token');
@@ -29,12 +26,9 @@
 				Performance::KEY_GZIP => Tools::getValue(Performance::KEY_GZIP),
 				Performance::KEY_HTML_MINIFY => Tools::getValue(Performance::KEY_HTML_MINIFY),
 				Performance::KEY_CSS_BUNDLE => Tools::getValue(Performance::KEY_CSS_BUNDLE),
-				'perf_debug_mode' => Tools::getValue('perf_debug_mode'),
 			]);
 
 			$config = Performance::getConfig();
-			$debugMode = Performance::getDebugMode();
-			$debugActive = App::isDebug();
 			$flash = $result['message'];
 			$flashType = $result['success'] ? 'success' : 'danger';
 		}
@@ -59,9 +53,6 @@
 	$smarty->assign([
 		'perfConfig' => $config,
 		'perfStats' => $stats,
-		'perfDebugMode' => $debugMode,
-		'perfDebugActive' => $debugActive,
-		'perfEnvDebug' => $envDebug,
 		'flash' => $flash,
 		'flashType' => $flashType,
 	]);

@@ -7,10 +7,10 @@
 	<title>{if $pageTitle}{$pageTitle|escape} | {/if}Admin — {$siteName|escape}</title>
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 	<link rel="stylesheet" href="{$adminCssDir|default:''}bootstrap.min.css">
 	<link rel="stylesheet" href="{$adminCssDir|default:''}admin.css?v={$smarty.now}">
-	{if $pageName == 'dashboard' || $pageName == 'marketplace-products' || $pageName == 'marketplace-orders' || $pageName == 'marketplace-questions' || $pageName == 'marketplace-logs' || $pageName == 'marketplace-settings' || $pageName == 'marketplace-help'}
+	{if $pageName == 'dashboard' || $pageName == 'orders' || $pageName == 'marketplace-products' || $pageName == 'marketplace-orders' || $pageName == 'marketplace-questions' || $pageName == 'marketplace-logs' || $pageName == 'marketplace-settings' || $pageName == 'marketplace-help'}
 	<link rel="stylesheet" href="{$adminCssDir|default:''}marketplace.css?v={$smarty.now}">
 	{/if}
 	{if $marketplaceAdminAssets.css|@count}
@@ -56,257 +56,22 @@ try {
 			</div>
 		</div>
 
-		<nav class="sidebar-menu" id="adminSidebarMenu" data-accordion="1">
-			<div class="nav-accordion is-open nav-accordion--favorites" data-accordion-group="favorites">
-				<button type="button" class="nav-accordion__toggle" aria-expanded="true" title="{'Favorites'|adminT}">
-					<span class="nav-accordion__icon"><i data-lucide="star"></i></span>
-					<span class="nav-accordion__label">{'Favorites'|adminT}</span>
-					<svg class="nav-accordion__chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-				</button>
-				<div class="nav-accordion__body">
-					<div id="adminFavList">
-						{foreach $adminFavoriteItems as $favItem}
-						<a href="{$favItem.url|escape}" class="menu-item{if $favItem.active} active{/if}" data-menu-key="{$favItem.key|escape}"{if $favItem.target} target="{$favItem.target|escape}" rel="noopener"{/if}>
-							<span class="menu-item__icon"><i data-lucide="{$favItem.icon|escape}"></i></span>
-							<span class="menu-item__label">{$favItem.label|adminT|escape}</span>
-							{if $favItem.badge > 0}<span class="nav-badge">{$favItem.badge}</span>{/if}
-							<button type="button" class="menu-fav-star is-on" data-menu-key="{$favItem.key|escape}" aria-pressed="true" title="{'Remove from favorites'|adminT}">
-								<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-							</button>
-						</a>
-						{/foreach}
-					</div>
-					{if !$adminFavoriteItems|@count}
-					<p class="admin-fav-empty" id="adminFavEmpty">{'No favorite menus yet'|adminT}</p>
-					{/if}
-				</div>
-			</div>
-
-			<div class="nav-accordion" data-accordion-group="general">
-				<button type="button" class="nav-accordion__toggle" aria-expanded="false" title="{'General'|adminT}">
-					<span class="nav-accordion__icon"><i data-lucide="layout-dashboard"></i></span>
-					<span class="nav-accordion__label">{'General'|adminT}</span>
-					<svg class="nav-accordion__chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-				</button>
-				<div class="nav-accordion__body">
-					<a href="{$adminUrl}dashboard" class="menu-item {if $pageName == 'dashboard'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="layout-dashboard"></i></span>
-						<span class="menu-item__label">{'Dashboard'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}welcome" class="menu-item {if $pageName == 'welcome'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="rocket"></i></span>
-						<span class="menu-item__label">{'Welcome'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}customers" class="menu-item {if $pageName == 'customers' || $pageName == 'customer'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="users"></i></span>
-						<span class="menu-item__label">{'Customers'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}customer-groups" class="menu-item {if $pageName == 'customer-groups'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="users-round"></i></span>
-						<span class="menu-item__label">{'Customer groups'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}messages" class="menu-item {if $pageName == 'messages' || $pageName == 'message'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="message-square"></i></span>
-						<span class="menu-item__label">{'Messages'|adminT}</span>
-						{if $adminNavBadges.messages > 0}<span class="nav-badge nav-badge--green">{$adminNavBadges.messages}</span>{/if}
-					</a>
-					<a href="{$adminUrl}notifications" class="menu-item {if $pageName == 'notifications'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="bell"></i></span>
-						<span class="menu-item__label">{'Notifications'|adminT}</span>
-						{if $adminNavBadges.notifications > 0}<span class="nav-badge bg-warning">{$adminNavBadges.notifications}</span>{/if}
-					</a>
-					{if $adminMenuItems.general|@count}
-					{include file='admin/layout/admin-menu-hook-items.tpl' hookMenuItems=$adminMenuItems.general}
-					{/if}
-				</div>
-			</div>
-
-			<div class="nav-accordion" data-accordion-group="sales">
-				<button type="button" class="nav-accordion__toggle" aria-expanded="false" title="{'Sales'|adminT}">
-					<span class="nav-accordion__icon"><i data-lucide="shopping-bag"></i></span>
-					<span class="nav-accordion__label">{'Sales'|adminT}</span>
-					<svg class="nav-accordion__chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-				</button>
-				<div class="nav-accordion__body">
-					<a href="{$adminUrl}orders" class="menu-item {if $pageName == 'orders' || $pageName == 'order'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="shopping-bag"></i></span>
-						<span class="menu-item__label">{'Orders'|adminT}</span>
-						{if $adminNavBadges.orders > 0}<span class="nav-badge bg-dark">{$adminNavBadges.orders}</span>{/if}
-					</a>
-					<a href="{$adminUrl}returns" class="menu-item {if $pageName == 'returns' || $pageName == 'return'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="undo-2"></i></span>
-						<span class="menu-item__label">{'Returns'|adminT}</span>
-						{if $adminNavBadges.returns > 0}<span class="nav-badge bg-danger">{$adminNavBadges.returns}</span>{/if}
-					</a>
-					<a href="{$adminUrl}cancellations" class="menu-item {if $pageName == 'cancellations' || $pageName == 'cancel'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="x-circle"></i></span>
-						<span class="menu-item__label">{'Cancellations'|adminT}</span>
-						{if $adminNavBadges.cancellations > 0}<span class="nav-badge">{$adminNavBadges.cancellations}</span>{/if}
-					</a>
-					<a href="{$adminUrl}coupons" class="menu-item {if $pageName == 'coupons' || $pageName == 'coupon' || $pageName == 'cart-promotion'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="ticket-percent"></i></span>
-						<span class="menu-item__label">{'Coupons'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}cargos" class="menu-item {if $pageName == 'cargos'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="truck"></i></span>
-						<span class="menu-item__label">{'Shipping'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}stock-analysis" class="menu-item {if $pageName == 'stock-analysis'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="bar-chart-3"></i></span>
-						<span class="menu-item__label">{'Stock Analysis'|adminT}</span>
-					</a>
-					{if $adminMenuItems.sales|@count}
-					{include file='admin/layout/admin-menu-hook-items.tpl' hookMenuItems=$adminMenuItems.sales}
-					{/if}
-				</div>
-			</div>
-
-			<div class="nav-accordion" data-accordion-group="catalog">
-				<button type="button" class="nav-accordion__toggle" aria-expanded="false" title="{'Catalog'|adminT}">
-					<span class="nav-accordion__icon"><i data-lucide="package"></i></span>
-					<span class="nav-accordion__label">{'Catalog'|adminT}</span>
-					<svg class="nav-accordion__chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-				</button>
-				<div class="nav-accordion__body">
-					<a href="{$adminUrl}products" class="menu-item {if $pageName == 'products' || $pageName == 'product'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="package"></i></span>
-						<span class="menu-item__label">{'Products'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}categories" class="menu-item {if $pageName == 'categories' || $pageName == 'category'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="folder-tree"></i></span>
-						<span class="menu-item__label">{'Categories'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}brands" class="menu-item {if $pageName == 'brands' || $pageName == 'brand'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="tag"></i></span>
-						<span class="menu-item__label">{'Brands'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}suppliers" class="menu-item {if $pageName == 'suppliers' || $pageName == 'supplier'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="truck"></i></span>
-						<span class="menu-item__label">{'Suppliers'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}cms" class="menu-item {if $pageName == 'cms' || $pageName == 'cms-edit'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="file-text"></i></span>
-						<span class="menu-item__label">{'Pages'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}languages" class="menu-item {if $pageName == 'languages'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="languages"></i></span>
-						<span class="menu-item__label">{'Languages'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}translations" class="menu-item {if $pageName == 'translations'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="book-a"></i></span>
-						<span class="menu-item__label">{'UI Translations'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}currencies" class="menu-item {if $pageName == 'currencies'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="coins"></i></span>
-						<span class="menu-item__label">{'Currencies'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}taxes" class="menu-item {if $pageName == 'taxes'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="percent"></i></span>
-						<span class="menu-item__label">{'Taxes'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}seo" class="menu-item {if $pageName == 'seo'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="search"></i></span>
-						<span class="menu-item__label">{'SEO'|adminT}</span>
-					</a>
-					{if $adminMenuItems.catalog|@count}
-					{include file='admin/layout/admin-menu-hook-items.tpl' hookMenuItems=$adminMenuItems.catalog}
-					{/if}
-				</div>
-			</div>
-
-			<div class="nav-accordion" data-accordion-group="marketplace">
-				<button type="button" class="nav-accordion__toggle" aria-expanded="false" title="{'Marketplace'|adminT}">
-					<span class="nav-accordion__icon"><i data-lucide="store"></i></span>
-					<span class="nav-accordion__label">{'Marketplace'|adminT}</span>
-					<svg class="nav-accordion__chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-				</button>
-				<div class="nav-accordion__body">
-					<a href="{$adminUrl}marketplace-products" class="menu-item {if $pageName == 'marketplace-products'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="store"></i></span>
-						<span class="menu-item__label">{'Products'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}marketplace-orders" class="menu-item {if $pageName == 'marketplace-orders'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="shopping-cart"></i></span>
-						<span class="menu-item__label">{'Orders'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}marketplace-logs" class="menu-item {if $pageName == 'marketplace-logs'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="scroll-text"></i></span>
-						<span class="menu-item__label">Loglar</span>
-					</a>
-					<a href="{$adminUrl}marketplace-questions" class="menu-item {if $pageName == 'marketplace-questions'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="message-circle-question"></i></span>
-						<span class="menu-item__label">{'Questions'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}marketplace-settings" class="menu-item {if $pageName == 'marketplace-settings'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="settings"></i></span>
-						<span class="menu-item__label">{'Settings'|adminT}</span>
-					</a>
-					{if $adminMenuItems.marketplace|@count}
-					{include file='admin/layout/admin-menu-hook-items.tpl' hookMenuItems=$adminMenuItems.marketplace}
-					{/if}
-				</div>
-			</div>
-
-			<div class="nav-accordion" data-accordion-group="system">
-				<button type="button" class="nav-accordion__toggle" aria-expanded="false" title="{'System'|adminT}">
-					<span class="nav-accordion__icon"><i data-lucide="settings-2"></i></span>
-					<span class="nav-accordion__label">{'System'|adminT}</span>
-					<svg class="nav-accordion__chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-				</button>
-				<div class="nav-accordion__body">
-					{if $adminMenuItems.system|@count}
-					{include file='admin/layout/admin-menu-hook-items.tpl' hookMenuItems=$adminMenuItems.system}
-					{/if}
-					<a href="{$adminUrl}modules" class="menu-item {if $moduleNavActive}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="blocks"></i></span>
-						<span class="menu-item__label">{'Modules'|adminT}</span>
-					</a>
-					<a href="https://frisay.com/modules" target="_blank" rel="noopener" class="menu-item">
-						<span class="menu-item__icon"><i data-lucide="store"></i></span>
-						<span class="menu-item__label">{'Module Store'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}templates" class="menu-item {if $pageName == 'templates'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="palette"></i></span>
-						<span class="menu-item__label">{'Themes'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}settings" class="menu-item {if $pageName == 'settings'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="settings"></i></span>
-						<span class="menu-item__label">{'Settings'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}upgrade" class="menu-item {if $pageName == 'upgrade'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="arrow-up-circle"></i></span>
-						<span class="menu-item__label">{'System update'|adminT}</span>
-						{if $adminNavBadges.upgrade|default:0 > 0}<span class="nav-badge bg-warning">1</span>{/if}
-					</a>
-					<a href="{$adminUrl}account" class="menu-item {if $pageName == 'account'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="user-cog"></i></span>
-						<span class="menu-item__label">{'My Account'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}performance" class="menu-item {if $pageName == 'performance'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="zap"></i></span>
-						<span class="menu-item__label">{'Performance'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}security" class="menu-item {if $pageName == 'security'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="shield"></i></span>
-						<span class="menu-item__label">{'Security'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}api" class="menu-item {if $pageName == 'api'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="link-2"></i></span>
-						<span class="menu-item__label">{'API'|adminT}</span>
-					</a>
-					<a href="{$adminUrl}support" class="menu-item {if $pageName == 'support'}active{/if}">
-						<span class="menu-item__icon"><i data-lucide="life-buoy"></i></span>
-						<span class="menu-item__label">{'Support'|adminT}</span>
-					</a>
-				</div>
-			</div>
-		</nav>
+		{include file='admin/layout/sidebar-menu.tpl'}
 
 		<div class="sidebar-footer">
-			<a href="{$domain}" class="sidebar-footer__link" target="_blank" rel="noopener" title="{'View Store'|adminT}">
-				<i data-lucide="external-link"></i>
-				<span class="sidebar-footer__label">{'View Store'|adminT}</span>
-			</a>
+			<div class="dropup sidebar-account-menu">
+				<button type="button" class="sidebar-account-menu__toggle dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="{'My Account'|adminT}">
+					<span class="sidebar-account-menu__avatar">{$adminInitial|escape}</span>
+					<span class="sidebar-account-menu__meta"><strong>{$adminUser.full_name|default:$siteName|default:'Admin'|escape}</strong><small>{$adminUser.email|default:'Yönetim hesabı'|escape}</small></span>
+				</button>
+				<ul class="dropdown-menu dropdown-menu-end header-add-menu sidebar-account-menu__dropdown">
+					<li class="dropdown-header small">{$siteName|default:'FShop'|escape}</li>
+					<li><a class="dropdown-item" href="{$adminUrl}account"><i data-lucide="user-round"></i> {'My Account'|adminT}</a></li>
+					<li><a class="dropdown-item" href="{$domain}" target="_blank" rel="noopener"><i data-lucide="external-link"></i> {'View Store'|adminT}</a></li>
+					<li><hr class="dropdown-divider"></li>
+					<li><form method="post" action="{$adminUrl}logout" class="mb-0"><input type="hidden" name="token" value="{$adminToken|escape}"><button type="submit" class="dropdown-item text-danger"><i data-lucide="log-out"></i> {'Sign Out'|adminT}</button></form></li>
+				</ul>
+			</div>
 		</div>
 	</aside>
 
@@ -329,55 +94,54 @@ try {
 				{/if}
 			</div>
 			<div class="header-right">
-				<button type="button" class="header-cmdk-trigger" id="adminCmdkOpen" aria-label="{'Search'|adminT}">
-					<i data-lucide="search"></i>
-					<span class="header-cmdk-trigger__label">{'Search'|adminT}…</span>
-					<kbd class="header-cmdk-trigger__kbd">Ctrl K</kbd>
-				</button>
-
 				<div class="dropdown header-add-dropdown">
-					<button class="header-add-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-						<span class="header-add-btn__plus" aria-hidden="true">+</span>
-						<span>{'Add'|adminT}</span>
+					<button class="header-add-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{'Quick Menu'|adminT}">
+						<i data-lucide="zap" aria-hidden="true"></i>
+						<span>{'Quick Menu'|adminT}</span>
 						<svg class="header-add-btn__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
 					</button>
-					<ul class="dropdown-menu dropdown-menu-end shadow header-add-menu">
-						<li><h6 class="dropdown-header">{'Add new'|adminT}</h6></li>
+					<ul class="dropdown-menu dropdown-menu-end header-add-menu">
 						<li>
 							<a class="dropdown-item" href="{$adminUrl}product">
 								<span class="header-add-menu__icon"><i data-lucide="package"></i></span>
-								{'Product'|adminT}
+								{'Add a Product'|adminT}
 							</a>
 						</li>
 						<li>
 							<a class="dropdown-item" href="{$adminUrl}brand">
 								<span class="header-add-menu__icon"><i data-lucide="award"></i></span>
-								{'Brand'|adminT}
+								{'Add a Brand'|adminT}
 							</a>
 						</li>
 						<li>
 							<a class="dropdown-item" href="{$adminUrl}category">
 								<span class="header-add-menu__icon"><i data-lucide="tag"></i></span>
-								{'Category'|adminT}
+								{'Add a Category'|adminT}
 							</a>
 						</li>
 						<li>
-							<a class="dropdown-item" href="{$domain}" target="_blank" rel="noopener">
-								<span class="header-add-menu__icon"><i data-lucide="store"></i></span>
-								{'Store'|adminT}
+							<a class="dropdown-item" href="{$adminUrl}cms-edit">
+								<span class="header-add-menu__icon"><i data-lucide="tag"></i></span>
+								{'Add a Page'|adminT}
 							</a>
 						</li>
 						<li><hr class="dropdown-divider"></li>
 						<li>
-							<a class="dropdown-item" href="{$adminUrl}marketplace-orders">
-								<span class="header-add-menu__icon"><i data-lucide="download"></i></span>
-								{'Order import'|adminT}
+							<a class="dropdown-item" href="{$adminUrl}marketplace-products">
+								<span class="header-add-menu__icon"><i data-lucide="settings"></i></span>
+								{'Marketplace Products'|adminT}
 							</a>
 						</li>
 						<li>
 							<a class="dropdown-item" href="{$adminUrl}cargos">
 								<span class="header-add-menu__icon"><i data-lucide="truck"></i></span>
-								{'Shipping brackets'|adminT}
+								{'Shippings'|adminT}
+							</a>
+						</li>
+						<li>
+							<a class="dropdown-item" href="{$domain}" target="_blank" rel="noopener">
+								<span class="header-add-menu__icon"><i data-lucide="external-link"></i></span>
+								{'Wiew Store'|adminT}
 							</a>
 						</li>
 					</ul>
@@ -387,44 +151,15 @@ try {
 						<span>{if $adminLang == 'en'}ENGLISH{else}TÜRKÇE{/if}</span>
 						<svg class="header-add-btn__chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
 					</button>
-					<ul class="dropdown-menu dropdown-menu-end shadow-sm">
+					<ul class="dropdown-menu dropdown-menu-end header-add-menu">
 						{foreach $adminLangSwitcher as $langItem}
 						<li><a class="dropdown-item{if $langItem.active} active{/if}" href="{$langItem.url|escape}">{$langItem.label|escape}</a></li>
 						{/foreach}
 					</ul>
 				</div>
 
-				<a href="{$adminUrl}notifications" class="header-icon-btn header-icon-btn--round" title="{'Notifications'|adminT}">
-					<i data-lucide="bell"></i>
-					{if $adminNavBadges.notifications > 0}<span class="header-icon-btn__badge">{$adminNavBadges.notifications}</span>{/if}
-				</a>
-
-				<a href="{$adminUrl}messages" class="header-icon-btn header-icon-btn--round" title="{'Messages'|adminT}">
-					<i data-lucide="mail"></i>
-					{if $adminNavBadges.messages > 0}<span class="header-icon-btn__badge header-icon-btn__badge--green">{$adminNavBadges.messages}</span>{/if}
-				</a>
-
-				<div class="dropdown">
-					<button class="header-user dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-						<span class="header-user__avatar">{$adminInitial|escape}</span>
-						<span class="header-user__meta d-none d-lg-flex">
-							<span class="header-user__name">{$adminUser.full_name|default:'Admin'|escape}</span>
-							<span class="header-user__sub">{'My Account'|adminT}</span>
-						</span>
-					</button>
-					<ul class="dropdown-menu dropdown-menu-end shadow-sm">
-						<li class="dropdown-header small">{$adminUser.email|default:''|escape}</li>
-						<li><a class="dropdown-item" href="{$adminUrl}account">{'My Account'|adminT}</a></li>
-						<li><a class="dropdown-item" href="{$adminUrl}settings">{'Settings'|adminT}</a></li>
-						<li><hr class="dropdown-divider"></li>
-						<li>
-							<form method="post" action="{$adminUrl}logout" class="mb-0">
-								<input type="hidden" name="token" value="{$adminToken|escape}">
-								<button type="submit" class="dropdown-item text-danger">{'Sign Out'|adminT}</button>
-							</form>
-						</li>
-					</ul>
-				</div>
+				{include file='admin/partials/header-inbox.tpl' inbox='notifications' icon='bell' title='Notifications' subtitle='New notifications appear here' newLabel='Notifications' historyLabel='Notification history' emptyLabel='No notifications.' groups=$adminHeaderNotifications unread=$adminNavBadges.notifications}
+				{include file='admin/partials/header-inbox.tpl' inbox='messages' icon='mail' title='Messages' subtitle='New messages appear here' newLabel='Unread' historyLabel='Read' emptyLabel='No messages.' groups=$adminHeaderMessages unread=($adminNavBadges.messages + $adminMarketplaceQuestions) marketplaceQuestions=$adminMarketplaceQuestions}
 			</div>
 		</header>
 

@@ -37,12 +37,6 @@
 	$afterDiscount = max(0.0, (float) $cart['total'] - (float) ($checkoutTotals['discount'] ?? 0));
 	$cargoOptions = [];
 
-	if ($cartRequiresShipping && class_exists('Cargo')) {
-		Cargo::ensureSelected();
-		$cargoOptions = Cargo::getCheckoutOptions($afterDiscount);
-		$checkoutTotals = Coupon::getCheckoutSummary((float) $cart['total']);
-	}
-
 	$orderError = '';
 	$idUser = Customer::getId();
 	$addresses = Address::getListForUser($idUser);
@@ -72,6 +66,12 @@
 		$formData['address_city'] = $defaultAddress['city'];
 		$formData['address_district'] = $defaultAddress['district'];
 		$formData['address_text'] = $defaultAddress['address_text'];
+	}
+
+	if ($cartRequiresShipping && class_exists('Cargo')) {
+		Cargo::setDestinationCity((string) $formData['address_city']);
+		$cargoOptions = Cargo::getCheckoutOptions($afterDiscount, $cart, (string) $formData['address_city']);
+		$checkoutTotals = Coupon::getCheckoutSummary((float) $cart['total'], $cart);
 	}
 
 	if (Tools::isSubmit('placeOrder')) {
@@ -152,8 +152,8 @@
 	$legalDistance = Cms::getBySlug('mesafeli-satis');
 	$legalPrivacy = Cms::getBySlug('gizlilik');
 
-	if (is_array($legalDistance) && strpos((string) ($legalDistance['content'] ?? ''), '{$') !== false) {
-		$legalDistance['content'] = '';
+	if (is_array($legalDistance)) {
+		$legalDistance['content'] = DistanceContract::render(null);
 	}
 
 	if (is_array($legalPrivacy) && strpos((string) ($legalPrivacy['content'] ?? ''), '{$') !== false) {
@@ -161,6 +161,7 @@
 	}
 
 	$smarty->assign([
+		'checkoutGuest' => Tools::getValue('guest') === '1' || Tools::isSubmit('placeOrder'),
 		'billingOpen' => $billingOpen,
 		'legalDistance' => $legalDistance,
 		'legalPrivacy' => $legalPrivacy,

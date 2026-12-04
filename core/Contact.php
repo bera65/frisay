@@ -4,6 +4,57 @@ class Contact
 {
 	private static bool $schemaReady = false;
 
+	/** İletişim sayfası haritası. Özel kod yoksa mağaza adresinden üretilir. */
+	public static function mapEmbedUrl(): string
+	{
+		$custom = self::sanitizeMapUrl((string) Settings::get('CONTACT_MAP_EMBED'));
+		if ($custom !== '') {
+			return $custom;
+		}
+
+		$parts = [];
+		foreach (['CONTACT_ADDRESS', 'CONTACT_CITY', 'POSTAL_CODE', 'CONTACT_COUNTRY'] as $key) {
+			$part = trim((string) preg_replace('/\s+/', ' ', (string) Settings::get($key)));
+			if ($part !== '') {
+				$parts[] = $part;
+			}
+		}
+
+		if ($parts === []) {
+			return '';
+		}
+
+		return 'https://maps.google.com/maps?q=' . rawurlencode(implode(', ', $parts)) . '&z=16&output=embed';
+	}
+
+	public static function sanitizeMapUrl(string $value): string
+	{
+		$value = trim($value);
+		if ($value === '') {
+			return '';
+		}
+
+		if (preg_match('/\bsrc\s*=\s*([\'"])([^\'"]+)\1/i', $value, $match)) {
+			$value = html_entity_decode($match[2], ENT_QUOTES, 'UTF-8');
+		}
+
+		$value = trim(str_replace(['&amp;', '\\'], ['&', ''], $value));
+		if (!preg_match('#^https://#i', $value)) {
+			return '';
+		}
+
+		$host = strtolower((string) parse_url($value, PHP_URL_HOST));
+		$allowed = $host === 'maps.google.com'
+			|| $host === 'www.google.com'
+			|| $host === 'google.com'
+			|| substr($host, -11) === '.google.com'
+			|| $host === 'www.google.com.tr'
+			|| $host === 'www.openstreetmap.org'
+			|| $host === 'openstreetmap.org';
+
+		return $allowed ? $value : '';
+	}
+
 	public static function ensureSchema(): void
 	{
 		if (self::$schemaReady) {
@@ -76,7 +127,7 @@ class Contact
 
 	public static function submit(array $data): array
 	{
-		if (!empty($data['website'])) {
+		if (self::isHoneypotFilled($data)) {
 			return self::ok(self::t('Your message has been received. We will get back to you soon.'));
 		}
 
@@ -137,7 +188,7 @@ class Contact
 
 	public static function submitOrder(int $idOrder, int $idUser, string $message, array $extra = []): array
 	{
-		if (!empty($extra['website'])) {
+		if (self::isHoneypotFilled($extra)) {
 			return self::ok(self::t('Your message has been received. We will get back to you soon.'));
 		}
 
@@ -219,6 +270,79 @@ class Contact
 		self::notifyAdmin($name, $email, $subject, trim($message), $idOrder, $reference);
 
 		return self::ok(self::t('Your message has been received. We will get back to you soon.'));
+	}
+
+	/**
+	 * Sipariş sayfasındaki normal mesaj: e-posta göndermez, hesap bildirimi ve sipariş konuşmasına yazar.
+	 *
+	 * @return array{success: bool, message: string}
+	 */
+	public static function postStoreOrderMessage(int $idOrder, int $idUser, string $message): array
+	{
+		self::ensureSchema();
+		$message = trim($message);
+
+		if ($idOrder <= 0 || $idUser <= 0) {
+			return self::fail(adminT('Customer has no account for in-site messages'));
+		}
+
+		if (Tools::strlen($message) < 5) {
+			return self::fail(self::t('The response must be at least 5 characters long'));
+		}
+
+		if (!Validate::isCleanHtml($message)) {
+			return self::fail(self::t('Invalid message'));
+		}
+
+		$order = DB::getRowSafe('orders', 'id_order = ? AND id_user = ?', [$idOrder, $idUser]);
+
+		if (!$order) {
+			return self::fail(self::t('Order not found'));
+		}
+
+		$idMessage = (int) DB::getValue(
+			'SELECT id_message FROM contact_messages WHERE id_order = ? AND id_user = ? ORDER BY id_message DESC LIMIT 1',
+			[$idOrder, $idUser]
+		);
+
+		if ($idMessage <= 0) {
+			$idMessage = self::createMessage([
+				'id_user' => $idUser,
+				'id_order' => $idOrder,
+				'full_name' => (string) ($order['customer_name'] ?? ''),
+				'email' => (string) ($order['customer_email'] ?? ''),
+				'phone' => (string) ($order['customer_phone'] ?? ''),
+				'subject' => 'Sipariş #' . (string) ($order['reference'] ?? ''),
+				'message' => 'Mağaza bu sipariş hakkında bir mesaj gönderdi.',
+				'ip_address' => $_SERVER['REMOTE_ADDR'] ?? '',
+			]);
+		}
+
+		if ($idMessage <= 0) {
+			return self::fail(self::t('Could not send message, please try again'));
+		}
+
+		$idAdmin = class_exists('Admin', false) ? Admin::getId() : 0;
+		$idReply = DB::insert('contact_replies', [
+			'id_message' => $idMessage,
+			'id_admin' => $idAdmin,
+			'message' => $message,
+		]);
+
+		if (!$idReply) {
+			return self::fail(self::t('The response could not be saved'));
+		}
+
+		$reference = (string) ($order['reference'] ?? '');
+		Notification::create(
+			$idUser,
+			'order_message',
+			$reference !== '' ? 'Sipariş #' . $reference . ' — mağaza mesajı' : 'Mağaza mesajı',
+			$message,
+			'my-account?order=' . $idOrder . '#order-contact'
+		);
+
+		return self::ok(adminT('Message delivered in the customer account'));
 	}
 
 	public static function replyFromAdmin(int $idMessage, string $replyMessage, int $idAdmin = 0): array
@@ -542,6 +666,11 @@ class Contact
 		return $count >= 3;
 	}
 
+	private static function isHoneypotFilled(array $data): bool
+	{
+		return trim((string) ($data['fshop_hp'] ?? '')) !== '';
+	}
+
 	private static function notifyAdmin(
 		string $name,
 		string $email,
@@ -550,6 +679,21 @@ class Contact
 		int $idOrder = 0,
 		string $orderReference = ''
 	): void {
+		if (class_exists('AdminNotification', false) || file_exists(dirname(__FILE__) . '/AdminNotification.php')) {
+			if (!class_exists('AdminNotification', false)) {
+				require_once dirname(__FILE__) . '/AdminNotification.php';
+			}
+
+			$adminLink = $idOrder > 0
+				? Admin::url('message') . '?order=' . $idOrder
+				: Admin::url('messages');
+
+			$title = $idOrder > 0 ? 'Order question' : 'New contact message';
+			$summary = $name . ' — ' . ($subject !== '' ? $subject : 'General');
+
+			AdminNotification::add($title, $summary, $adminLink, 'contact');
+		}
+
 		$to = Settings::get('CONTACT_EMAIL');
 
 		if ($to === '' || !Validate::isEmail($to)) {
@@ -570,21 +714,6 @@ class Contact
 		$bodyHtml .= '<hr><p>' . nl2br(htmlspecialchars($message, ENT_QUOTES, 'UTF-8')) . '</p>';
 
 		Mail::send($to, $subjectLine, $bodyHtml);
-
-		if (class_exists('AdminNotification', false) || file_exists(dirname(__FILE__) . '/AdminNotification.php')) {
-			if (!class_exists('AdminNotification', false)) {
-				require_once dirname(__FILE__) . '/AdminNotification.php';
-			}
-
-			$adminLink = $idOrder > 0
-				? Admin::url('message') . '?order=' . $idOrder
-				: Admin::url('messages');
-
-			$title = $idOrder > 0 ? 'Order question' : 'New contact message';
-			$summary = $name . ' — ' . ($subject !== '' ? $subject : 'General');
-
-			AdminNotification::add($title, $summary, $adminLink, 'contact');
-		}
 	}
 
 	private static function notifyCustomerByEmail(string $email, string $title, string $message, int $idOrder = 0): void
@@ -631,53 +760,49 @@ class Contact
 		return (int) DB::getValue('SELECT COUNT(*) FROM contact_messages WHERE is_read = 0');
 	}
 
-	public static function countAdminThreads(?int $readFilter = null): int
+	public static function countAdminThreads(?int $readFilter = null, array $filters = []): int
 	{
 		self::ensureSchema();
-
-		$having = '';
-
-		if ($readFilter === 0) {
-			$having = ' HAVING SUM(IF(cm.is_read = 0, 1, 0)) > 0';
-		} elseif ($readFilter === 1) {
-			$having = ' HAVING SUM(IF(cm.is_read = 0, 1, 0)) = 0';
-		}
+		$filters = self::normalizeThreadFilters($readFilter, $filters);
+		$orderQuery = self::orderThreadQuery($filters);
 
 		$orderCount = (int) DB::getValue(
 			'SELECT COUNT(*) FROM (
-				SELECT cm.id_order
+				SELECT cm.id_order,
+					SUM(IF(cm.is_read = 0, 1, 0)) AS unread_count,
+					(
+						SELECT COUNT(*)
+						FROM contact_replies cr
+						INNER JOIN contact_messages cm2 ON cm2.id_message = cr.id_message
+						WHERE cm2.id_order = cm.id_order
+					) AS reply_count
 				FROM contact_messages cm
-				WHERE cm.id_order > 0
-				GROUP BY cm.id_order' . $having . '
-			) grouped_orders'
+				LEFT JOIN orders o ON o.id_order = cm.id_order
+				' . $orderQuery['where'] . '
+				GROUP BY cm.id_order' . $orderQuery['having'] . '
+			) grouped_orders',
+			$orderQuery['params']
 		);
 
-		$generalSql = 'SELECT COUNT(*) FROM contact_messages WHERE id_order = 0';
-		$params = [];
-
-		if ($readFilter === 0) {
-			$generalSql .= ' AND is_read = 0';
-		} elseif ($readFilter === 1) {
-			$generalSql .= ' AND is_read = 1';
+		if ($filters['order'] !== '') {
+			return $orderCount;
 		}
 
-		$generalCount = (int) DB::getValue($generalSql, $params);
+		$generalQuery = self::generalThreadQuery($filters);
+		$generalCount = (int) DB::getValue(
+			'SELECT COUNT(*) FROM contact_messages cm ' . $generalQuery['where'],
+			$generalQuery['params']
+		);
 
 		return $orderCount + $generalCount;
 	}
 
-	public static function getAdminThreadList(int $limit = 30, int $offset = 0, ?int $readFilter = null): array
+	public static function getAdminThreadList(int $limit = 30, int $offset = 0, ?int $readFilter = null, array $filters = []): array
 	{
 		self::ensureSchema();
-
+		$filters = self::normalizeThreadFilters($readFilter, $filters);
 		$threads = [];
-		$having = '';
-
-		if ($readFilter === 0) {
-			$having = ' HAVING unread_count > 0';
-		} elseif ($readFilter === 1) {
-			$having = ' HAVING unread_count = 0';
-		}
+		$orderQuery = self::orderThreadQuery($filters);
 
 		$orderRows = DB::execute(
 			'SELECT cm.id_order,
@@ -700,8 +825,9 @@ class Contact
 				) AS latest_message_id
 			FROM contact_messages cm
 			LEFT JOIN orders o ON o.id_order = cm.id_order
-			WHERE cm.id_order > 0
-			GROUP BY cm.id_order' . $having
+			' . $orderQuery['where'] . '
+			GROUP BY cm.id_order' . $orderQuery['having'],
+			$orderQuery['params']
 		) ?: [];
 
 		foreach ($orderRows as $row) {
@@ -709,35 +835,129 @@ class Contact
 			$threads[] = self::formatAdminThreadRow($row, $latest, true);
 		}
 
-		$generalSql = 'SELECT cm.*,
-				1 AS message_count,
-				IF(cm.is_read = 0, 1, 0) AS unread_count,
-				(SELECT COUNT(*) FROM contact_replies cr WHERE cr.id_message = cm.id_message) AS reply_count,
-				cm.date_add AS last_date,
-				cm.id_message AS latest_message_id
-			FROM contact_messages cm
-			WHERE cm.id_order = 0';
-		$params = [];
+		if ($filters['order'] === '') {
+			$generalQuery = self::generalThreadQuery($filters);
+			$generalRows = DB::execute(
+				'SELECT cm.*,
+					1 AS message_count,
+					IF(cm.is_read = 0, 1, 0) AS unread_count,
+					(SELECT COUNT(*) FROM contact_replies cr WHERE cr.id_message = cm.id_message) AS reply_count,
+					cm.date_add AS last_date,
+					cm.id_message AS latest_message_id
+				FROM contact_messages cm
+				' . $generalQuery['where'],
+				$generalQuery['params']
+			) ?: [];
 
-		if ($readFilter === 0) {
-			$generalSql .= ' AND cm.is_read = 0';
-		} elseif ($readFilter === 1) {
-			$generalSql .= ' AND cm.is_read = 1';
-		}
-
-		$generalSql .= ' ORDER BY cm.date_add DESC';
-
-		$generalRows = DB::execute($generalSql, $params) ?: [];
-
-		foreach ($generalRows as $row) {
-			$threads[] = self::formatAdminThreadRow($row, $row, false);
+			foreach ($generalRows as $row) {
+				$threads[] = self::formatAdminThreadRow($row, $row, false);
+			}
 		}
 
 		usort($threads, static function (array $a, array $b): int {
-			return strcmp($b['last_date'], $a['last_date']);
+			$unread = ((int) ($b['unread_count'] ?? 0) > 0) <=> ((int) ($a['unread_count'] ?? 0) > 0);
+
+			if ($unread !== 0) {
+				return $unread;
+			}
+
+			return strcmp((string) ($b['last_date'] ?? ''), (string) ($a['last_date'] ?? ''));
 		});
 
 		return array_slice($threads, $offset, $limit);
+	}
+
+	/** @param array<string, mixed> $filters @return array{customer: string, order: string, status: string} */
+	private static function normalizeThreadFilters(?int $readFilter, array $filters): array
+	{
+		$status = trim((string) ($filters['status'] ?? ''));
+
+		if ($status === '' && $readFilter === 0) {
+			$status = 'unread';
+		} elseif ($status === '' && $readFilter === 1) {
+			$status = 'read';
+		}
+
+		if (!in_array($status, ['', 'unread', 'read', 'answered'], true)) {
+			$status = '';
+		}
+
+		return [
+			'customer' => trim((string) ($filters['customer'] ?? '')),
+			'order' => trim((string) ($filters['order'] ?? '')),
+			'status' => $status,
+		];
+	}
+
+	/** @param array{customer: string, order: string, status: string} $filters @return array{where: string, having: string, params: list<string>} */
+	private static function orderThreadQuery(array $filters): array
+	{
+		$where = 'WHERE cm.id_order > 0';
+		$params = [];
+
+		if ($filters['order'] !== '') {
+			$where .= ' AND (o.reference LIKE ? OR CAST(cm.id_order AS CHAR) LIKE ?)';
+			$like = '%' . $filters['order'] . '%';
+			$params[] = $like;
+			$params[] = $like;
+		}
+
+		if ($filters['customer'] !== '') {
+			$where .= ' AND EXISTS (
+				SELECT 1 FROM contact_messages cmf
+				WHERE cmf.id_order = cm.id_order
+				AND (cmf.full_name LIKE ? OR cmf.email LIKE ? OR cmf.phone LIKE ?)
+			)';
+			$like = '%' . $filters['customer'] . '%';
+			$params[] = $like;
+			$params[] = $like;
+			$params[] = $like;
+		}
+
+		$having = '';
+
+		if ($filters['status'] === 'unread') {
+			$having = ' HAVING unread_count > 0';
+		} elseif ($filters['status'] === 'read') {
+			$having = ' HAVING unread_count = 0';
+		} elseif ($filters['status'] === 'answered') {
+			$having = ' HAVING unread_count = 0 AND reply_count > 0';
+		}
+
+		return [
+			'where' => $where,
+			'having' => $having,
+			'params' => $params,
+		];
+	}
+
+	/** @param array{customer: string, order: string, status: string} $filters @return array{where: string, params: list<string>} */
+	private static function generalThreadQuery(array $filters): array
+	{
+		$where = 'WHERE cm.id_order = 0';
+		$params = [];
+
+		if ($filters['customer'] !== '') {
+			$where .= ' AND (cm.full_name LIKE ? OR cm.email LIKE ? OR cm.phone LIKE ? OR cm.subject LIKE ?)';
+			$like = '%' . $filters['customer'] . '%';
+			$params[] = $like;
+			$params[] = $like;
+			$params[] = $like;
+			$params[] = $like;
+		}
+
+		if ($filters['status'] === 'unread') {
+			$where .= ' AND cm.is_read = 0';
+		} elseif ($filters['status'] === 'read') {
+			$where .= ' AND cm.is_read = 1';
+		} elseif ($filters['status'] === 'answered') {
+			$where .= ' AND cm.is_read = 1 AND (SELECT COUNT(*) FROM contact_replies cr WHERE cr.id_message = cm.id_message) > 0';
+		}
+
+		return [
+			'where' => $where,
+			'params' => $params,
+		];
 	}
 
 	public static function getAdminOrderThread(int $idOrder): ?array
@@ -802,6 +1022,55 @@ class Contact
 			'reply_count' => count($message['replies'] ?? []),
 			'reply_to_message_id' => $idMessage,
 		];
+	}
+
+	public static function deleteAdminConversation(int $idOrder, int $idMessage): array
+	{
+		self::ensureSchema();
+
+		if ($idOrder > 0) {
+			$rows = DB::execute(
+				'SELECT id_message, attachment_file FROM contact_messages WHERE id_order = ?',
+				[$idOrder]
+			) ?: [];
+		} elseif ($idMessage > 0) {
+			$rows = DB::execute(
+				'SELECT id_message, attachment_file FROM contact_messages WHERE id_message = ? AND id_order = 0',
+				[$idMessage]
+			) ?: [];
+		} else {
+			$rows = [];
+		}
+
+		if ($rows === []) {
+			return ['success' => false, 'message' => self::t('Message not found')];
+		}
+
+		$ids = [];
+
+		foreach ($rows as $row) {
+			$ids[] = (int) $row['id_message'];
+			self::deleteAttachmentFile((string) ($row['attachment_file'] ?? ''));
+		}
+
+		$placeholders = implode(',', array_fill(0, count($ids), '?'));
+		DB::execute('DELETE FROM contact_replies WHERE id_message IN (' . $placeholders . ')', $ids);
+		DB::execute('DELETE FROM contact_messages WHERE id_message IN (' . $placeholders . ')', $ids);
+
+		return ['success' => true, 'message' => self::t('Conversation deleted')];
+	}
+
+	private static function deleteAttachmentFile(string $filename): void
+	{
+		if (!self::isAllowedAttachmentFilename($filename)) {
+			return;
+		}
+
+		$path = self::attachmentDir() . '/' . $filename;
+
+		if (is_file($path)) {
+			@unlink($path);
+		}
 	}
 
 	public static function markOrderThreadRead(int $idOrder): void

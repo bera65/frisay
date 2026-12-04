@@ -14,6 +14,11 @@ class AkakceModule extends ModuleBase
 	public string $version = '1.0.0';
 	public string $description = 'Akakçe fiyat karşılaştırması için ürün XML feed';
 	public string $author = 'FShop';
+	public array $integration = [
+		'category' => 'marketplace',
+		'icon' => 'shopping-bag',
+		'capabilities' => ['Ürün XML feed', 'Fiyat karşılaştırma'],
+	];
 
 	public array $displayHooks = [];
 	public array $defaultDisplayHooks = [];

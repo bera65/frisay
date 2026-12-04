@@ -15,9 +15,6 @@
 {/if}
 
 <style>
-.themes-header {
-	margin-bottom: 24px;
-}
 .theme-card {
 	position: relative;
 	background: #ffffff;
@@ -113,29 +110,17 @@
 </style>
 
 <!-- ================= GRID VIEW ================= -->
-<!-- Themes Grid Header Section -->
-<div class="themes-header d-flex flex-wrap justify-content-between align-items-center gap-3">
-	<div class="d-flex align-items-center gap-3">
-		<h2 class="h5 mb-0 d-flex align-items-center gap-2 text-dark fw-bold">
-			{'Templates'|adminT}
-			<span class="badge bg-secondary rounded-pill font-monospace" style="font-size:12px;">{$themes|@count}</span>
-		</h2>
-		<button type="button" class="btn btn-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#addThemeModal">
-			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" class="me-1"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-			{'Add New'|adminT}
-		</button>
-	</div>
-	
-	<!-- Search bar -->
-	<div class="d-flex align-items-center gap-2">
-		<span class="text-muted small d-none d-sm-inline">{'Search'|adminT}</span>
-		<div class="position-relative">
-			<input type="text" id="themeSearchInput" class="form-control form-control-sm rounded-pill ps-4" placeholder="{'Search..'|adminT}" style="width: 200px;">
-			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14" class="position-absolute text-muted" style="left: 10px; top: 50%; transform: translateY(-50%);">
-				<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-			</svg>
-		</div>
-	</div>
+<div class="customer-filter-bar admin-panel">
+	<form id="themeSearchForm" class="customer-filter-form" role="search">
+		<label class="customer-filter-search" for="themeSearchInput">
+			<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+			<input type="search" id="themeSearchInput" placeholder="{'Search...'|adminT}" aria-label="{'Search'|adminT}">
+		</label>
+		<button type="submit" class="btn customer-filter-submit">{'Search'|adminT}</button>
+		<span class="customer-filter-spacer"></span>
+		<button type="button" class="btn btn-dark customer-filter-add" data-bs-toggle="modal" data-bs-target="#addThemeModal">{'Add New'|adminT}</button>
+		<a href="https://frisay.com/themes" target="_blank" class="btn btn-secondary customer-filter-add">Template Store</a>
+	</form>
 </div>
 
 <!-- Themes Grid -->
@@ -161,6 +146,14 @@
 					{elseif $theme.has_schema}
 					<a href="{$adminUrl}theme-customize?theme={$theme.name|escape:url}" class="btn btn-sm btn-dark rounded-pill px-3 shadow-sm">{'Customize'|adminT}</a>
 					{/if}
+					{if $theme.deletable}
+					<form method="post" style="display:inline;">
+						<input type="hidden" name="deleteTheme" value="1">
+						<input type="hidden" name="token" value="{$adminToken}">
+						<input type="hidden" name="theme" value="{$theme.name|escape}">
+						<button type="submit" class="btn btn-sm btn-danger rounded-pill px-3 shadow-sm js-admin-confirm" data-confirm-title="{'Delete theme'|adminT}" data-confirm-message="{'Delete this theme? Its files will be permanently removed.'|adminT}">{'Delete'|adminT}</button>
+					</form>
+					{/if}
 				</div>
 				{/if}
 			</div>
@@ -181,7 +174,17 @@
 				</div>
 				{else}
 				<span class="fw-semibold text-dark">{$theme.label|escape}</span>
-				<a href="{$domain}?theme_preview={$theme.name|escape:url}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary rounded-pill px-3">{'Preview'|adminT}</a>
+				<span class="d-flex align-items-center gap-2">
+					{if $theme.deletable}
+					<form method="post" class="mb-0">
+						<input type="hidden" name="deleteTheme" value="1">
+						<input type="hidden" name="token" value="{$adminToken}">
+						<input type="hidden" name="theme" value="{$theme.name|escape}">
+						<button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3 js-admin-confirm" data-confirm-title="{'Delete theme'|adminT}" data-confirm-message="{'Delete this theme? Its files will be permanently removed.'|adminT}">{'Delete'|adminT}</button>
+					</form>
+					{/if}
+					<a href="{$domain}?theme_preview={$theme.name|escape:url}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary rounded-pill px-3">{'Preview'|adminT}</a>
+				</span>
 				{/if}
 			</div>
 		</div>
@@ -288,34 +291,39 @@
 <script>
 {literal}
 (function () {
+	var searchForm = document.getElementById('themeSearchForm');
 	var searchInput = document.getElementById('themeSearchInput');
 	var themeCards = document.querySelectorAll('.theme-card-wrapper');
 	var addThemeCard = document.getElementById('addThemeCardWrapper');
 
-	if (searchInput) {
-		searchInput.addEventListener('input', function () {
-			var query = searchInput.value.toLowerCase().trim();
+	function filterThemes() {
+		var query = searchInput.value.toLowerCase().trim();
 
-			themeCards.forEach(function (card) {
-				var name = card.getAttribute('data-theme-name').toLowerCase();
-				var label = card.getAttribute('data-theme-label').toLowerCase();
+		themeCards.forEach(function (card) {
+			var name = card.getAttribute('data-theme-name').toLowerCase();
+			var label = card.getAttribute('data-theme-label').toLowerCase();
 
-				if (name.includes(query) || label.includes(query)) {
-					card.style.display = '';
-				} else {
-					card.style.display = 'none';
-				}
-			});
-
-			if (addThemeCard) {
-				if (query === '' || 'tema ekle'.includes(query) || 'ekle'.includes(query) || 'yeni'.includes(query)) {
-					addThemeCard.style.display = '';
-				} else {
-					addThemeCard.style.display = 'none';
-				}
+			if (name.includes(query) || label.includes(query)) {
+				card.style.display = '';
+			} else {
+				card.style.display = 'none';
 			}
 		});
+
+		if (addThemeCard) {
+			if (query === '' || 'tema ekle'.includes(query) || 'ekle'.includes(query) || 'yeni'.includes(query)) {
+				addThemeCard.style.display = '';
+			} else {
+				addThemeCard.style.display = 'none';
+			}
+		}
 	}
+
+	searchInput.addEventListener('input', filterThemes);
+	searchForm.addEventListener('submit', function (event) {
+		event.preventDefault();
+		filterThemes();
+	});
 })();
 {/literal}
 </script>

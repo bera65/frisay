@@ -471,8 +471,10 @@ class Cart
 				'variation_label' => $fullLabel,
 				'product_name' => $productName,
 				'price' => $unitPrice,
-				'price_formatted' => Tools::displayPrice($unitPrice) . $priceSuffix,
+				'price_formatted' => PriceVisibility::format((float) $unitPrice, $priceSuffix),
 				'qty' => $qty,
+				'desi' => max(0.0, (float) ($product['desi'] ?? 0)),
+				'product_type' => (string) ($product['product_type'] ?? 'physical'),
 				'stock' => $stock,
 				'max_qty' => $stock,
 				'line_total' => $lineTotal,
@@ -497,7 +499,7 @@ class Cart
 		$afterPromotion = max(0.0, $total - $promotionDiscount);
 
 		if ($afterPromotion > 0 && self::requiresShipping(['items' => $items])) {
-			$shippingAmount = Order::getShippingFee($afterPromotion);
+			$shippingAmount = Order::getShippingFee($afterPromotion, null, $cartData);
 		}
 
 		$grandTotal = $afterPromotion + $shippingAmount;

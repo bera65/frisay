@@ -64,6 +64,12 @@ function fshop_configure_smarty(Smarty\Smarty $smarty): void
 	$smarty->registerPlugin('modifier', 'json_script', static function ($value) {
 		return Security::jsonForHtmlScript($value);
 	});
+	$smarty->registerPlugin('modifier', 'moduleT', static function ($key, $module) {
+		return PackageTranslation::module((string) $module, (string) $key);
+	});
+	$smarty->registerPlugin('modifier', 'themeT', static function ($key, $theme = null) {
+		return PackageTranslation::theme((string) $key, $theme === null ? null : (string) $theme);
+	});
 }
 
 function fshop_clear_smarty_compile_cache(): int

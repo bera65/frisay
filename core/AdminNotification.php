@@ -267,7 +267,7 @@ class AdminNotification
 		return $counts;
 	}
 
-	public static function getList(int $limit = 50, bool $unreadOnly = false, string $type = ''): array
+	public static function getList(int $limit = 50, bool $unreadOnly = false, string $type = '', bool $readOnly = false): array
 	{
 		self::ensureSchema();
 
@@ -277,6 +277,8 @@ class AdminNotification
 
 		if ($unreadOnly) {
 			$wheres[] = 'is_read = 0';
+		} elseif ($readOnly) {
+			$wheres[] = 'is_read = 1';
 		}
 
 		if ($type !== '') {

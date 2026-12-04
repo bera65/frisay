@@ -62,6 +62,8 @@ class MainMenuModule extends ModuleBase
 				'headerMenuItems' => $headerItems,
 				'footerMenuItems' => $footerItems,
 				'footerMenuActive' => $footerItems !== [],
+				'menuShowCategories' => Settings::get('MENU_SHOW_ALL_CATEGORIES') !== '0',
+				'menuShowDeals' => Settings::get('MENU_SHOW_DEALS') !== '0',
 			]);
 		});
 	}
@@ -99,6 +101,19 @@ class MainMenuModule extends ModuleBase
 		$flash = '';
 		$flashType = 'success';
 		$edit = null;
+
+		if (Tools::isSubmit('saveMenuChrome')) {
+			$postToken = (string) Tools::getValue('token');
+
+			if (!hash_equals($adminToken, $postToken)) {
+				$flash = 'Geçersiz istek';
+				$flashType = 'danger';
+			} else {
+				Settings::set('MENU_SHOW_ALL_CATEGORIES', Tools::getValue('show_all_categories') ? '1' : '0');
+				Settings::set('MENU_SHOW_DEALS', Tools::getValue('show_deals') ? '1' : '0');
+				$flash = 'Menü görünümü kaydedildi';
+			}
+		}
 
 		if (Tools::isSubmit('saveMenuItem')) {
 			$postToken = (string) Tools::getValue('token');
@@ -154,6 +169,8 @@ class MainMenuModule extends ModuleBase
 			'editItem' => $edit,
 			'categoryOptions' => Category::getMenuList(),
 			'cmsOptions' => $cmsOptions,
+			'menuShowCategories' => Settings::get('MENU_SHOW_ALL_CATEGORIES') !== '0',
+			'menuShowDeals' => Settings::get('MENU_SHOW_DEALS') !== '0',
 		]);
 	}
 

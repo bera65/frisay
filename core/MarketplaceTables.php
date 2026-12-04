@@ -17,96 +17,58 @@ class MarketplaceTables
 			return;
 		}
 
+		if (!self::tableExists(self::ORDERS) || !self::tableExists(self::QUESTIONS)) {
+			if (!self::installSchema()) {
+				return;
+			}
+		}
+
 		self::$ready = true;
-
-		$orders = DB::execute("SHOW TABLES LIKE '" . self::ORDERS . "'");
-
-		if (empty($orders)) {
-			DB::execute(
-				"CREATE TABLE `" . self::ORDERS . "` (
-					`id` int(11) NOT NULL AUTO_INCREMENT,
-					`platform` varchar(32) NOT NULL,
-					`order_number` varchar(64) NOT NULL,
-					`shipment_package_id` varchar(64) NOT NULL DEFAULT '',
-					`status` varchar(64) NOT NULL DEFAULT '',
-					`customer_name` varchar(255) NOT NULL DEFAULT '',
-					`total_price` decimal(20,2) NOT NULL DEFAULT 0.00,
-					`cargo_tracking_number` varchar(128) NOT NULL DEFAULT '',
-					`cargo_tracking_link` varchar(512) NOT NULL DEFAULT '',
-					`cargo_provider` varchar(128) NOT NULL DEFAULT '',
-					`id_product` int(11) NOT NULL DEFAULT 0,
-					`lines_json` mediumtext NULL,
-					`raw_json` mediumtext NULL,
-					`stock_deducted` tinyint(1) NOT NULL DEFAULT 0,
-					`order_date` datetime NULL,
-					`last_sync_at` datetime NOT NULL,
-					PRIMARY KEY (`id`),
-					UNIQUE KEY `platform_order_package` (`platform`, `order_number`, `shipment_package_id`),
-					KEY `platform_status` (`platform`, `status`),
-					KEY `order_date` (`order_date`),
-					KEY `id_product` (`id_product`)
-				) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-			);
-		} else {
-			$col = DB::execute("SHOW COLUMNS FROM `" . self::ORDERS . "` LIKE 'id_product'");
-
-			if (empty($col)) {
-				DB::execute(
-					"ALTER TABLE `" . self::ORDERS . "`
-					 ADD COLUMN `id_product` int(11) NOT NULL DEFAULT 0 AFTER `cargo_provider`,
-					 ADD KEY `id_product` (`id_product`)"
-				);
-			}
-
-			$linkCol = DB::execute("SHOW COLUMNS FROM `" . self::ORDERS . "` LIKE 'cargo_tracking_link'");
-
-			if (empty($linkCol)) {
-				DB::execute(
-					"ALTER TABLE `" . self::ORDERS . "`
-					 ADD COLUMN `cargo_tracking_link` varchar(512) NOT NULL DEFAULT '' AFTER `cargo_tracking_number`"
-				);
-			}
-		}
-
-		$questions = DB::execute("SHOW TABLES LIKE '" . self::QUESTIONS . "'");
-
-		if (empty($questions)) {
-			DB::execute(
-				"CREATE TABLE `" . self::QUESTIONS . "` (
-					`id` int(11) NOT NULL AUTO_INCREMENT,
-					`platform` varchar(32) NOT NULL,
-					`question_id` varchar(64) NOT NULL,
-					`product_name` varchar(255) NOT NULL DEFAULT '',
-					`barcode` varchar(64) NOT NULL DEFAULT '',
-					`id_product` int(11) NOT NULL DEFAULT 0,
-					`question_text` text NULL,
-					`answer_text` text NULL,
-					`status` varchar(64) NOT NULL DEFAULT '',
-					`answered` tinyint(1) NOT NULL DEFAULT 0,
-					`customer_id` varchar(64) NOT NULL DEFAULT '',
-					`raw_json` mediumtext NULL,
-					`question_date` datetime NULL,
-					`last_sync_at` datetime NOT NULL,
-					PRIMARY KEY (`id`),
-					UNIQUE KEY `platform_question` (`platform`, `question_id`),
-					KEY `platform_answered` (`platform`, `answered`),
-					KEY `id_product` (`id_product`)
-				) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-			);
-		} else {
-			$col = DB::execute("SHOW COLUMNS FROM `" . self::QUESTIONS . "` LIKE 'id_product'");
-
-			if (empty($col)) {
-				DB::execute(
-					"ALTER TABLE `" . self::QUESTIONS . "`
-					 ADD COLUMN `id_product` int(11) NOT NULL DEFAULT 0 AFTER `barcode`,
-					 ADD KEY `id_product` (`id_product`)"
-				);
-			}
-		}
+		self::ensureColumn(self::ORDERS, 'id_product',
+			'ADD COLUMN `id_product` int(11) NOT NULL DEFAULT 0 AFTER `cargo_provider`, ADD KEY `id_product` (`id_product`)');
+		self::ensureColumn(self::ORDERS, 'cargo_tracking_link',
+			"ADD COLUMN `cargo_tracking_link` varchar(512) NOT NULL DEFAULT '' AFTER `cargo_tracking_number`");
+		self::ensureColumn(self::QUESTIONS, 'id_product',
+			'ADD COLUMN `id_product` int(11) NOT NULL DEFAULT 0 AFTER `barcode`, ADD KEY `id_product` (`id_product`)');
 
 		self::migrateLegacyAndDrop();
 		MarketplaceLog::ensureSchema();
+	}
+
+	public static function installSchema(): bool
+	{
+		$sql = file_get_contents(__DIR__ . '/marketplace/install.sql');
+		if ($sql === false) {
+			return false;
+		}
+
+		foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
+			if (DB::execute($statement) === false) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	private static function tableExists(string $table): bool
+	{
+		return !empty(DB::execute(
+			'SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
+			[$table]
+		));
+	}
+
+	private static function ensureColumn(string $table, string $column, string $alter): void
+	{
+		$exists = DB::execute(
+			'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+			[$table, $column]
+		);
+
+		if ($exists === []) {
+			DB::execute("ALTER TABLE `{$table}` {$alter}");
+		}
 	}
 
 	/** Eski platform tablolarından veri taşıyıp düşürür. */
@@ -119,13 +81,11 @@ class MarketplaceTables
 		];
 
 		foreach ($orderSources as $platform => $table) {
-			$exists = DB::execute("SHOW TABLES LIKE '" . $table . "'");
-
-			if (empty($exists)) {
+			if (!self::tableExists($table)) {
 				continue;
 			}
 
-			DB::execute(
+			$migrated = DB::execute(
 				"INSERT IGNORE INTO `" . self::ORDERS . "`
 					(`platform`, `order_number`, `shipment_package_id`, `status`, `customer_name`,
 					 `total_price`, `cargo_tracking_number`, `cargo_provider`, `id_product`,
@@ -138,7 +98,9 @@ class MarketplaceTables
 				[$platform]
 			);
 
-			DB::execute("DROP TABLE IF EXISTS `{$table}`");
+			if ($migrated !== false) {
+				DB::execute("DROP TABLE IF EXISTS `{$table}`");
+			}
 		}
 
 		$questionSources = [
@@ -148,13 +110,11 @@ class MarketplaceTables
 		];
 
 		foreach ($questionSources as $platform => $table) {
-			$exists = DB::execute("SHOW TABLES LIKE '" . $table . "'");
-
-			if (empty($exists)) {
+			if (!self::tableExists($table)) {
 				continue;
 			}
 
-			DB::execute(
+			$migrated = DB::execute(
 				"INSERT IGNORE INTO `" . self::QUESTIONS . "`
 					(`platform`, `question_id`, `product_name`, `barcode`, `id_product`,
 					 `question_text`, `answer_text`, `status`, `answered`, `customer_id`,
@@ -167,12 +127,14 @@ class MarketplaceTables
 				[$platform]
 			);
 
-			DB::execute("DROP TABLE IF EXISTS `{$table}`");
+			if ($migrated !== false) {
+				DB::execute("DROP TABLE IF EXISTS `{$table}`");
+			}
 		}
 	}
 
 	/** @return array<string, mixed>|null */
-	public static function findOrder(string $platform, string $orderNumber, string $packageId = ''): ?array
+	public static function findOrder(string $platform, string $orderNumber, string $packageId = '', bool $exactPackage = false): ?array
 	{
 		self::ensureSchema();
 		$orderNumber = trim($orderNumber);
@@ -182,7 +144,7 @@ class MarketplaceTables
 			return null;
 		}
 
-		if ($packageId !== '') {
+		if ($packageId !== '' || $exactPackage) {
 			$row = DB::getRowSafe(
 				self::ORDERS,
 				'platform = ? AND order_number = ? AND shipment_package_id = ?',
@@ -191,6 +153,9 @@ class MarketplaceTables
 
 			if (is_array($row)) {
 				return $row;
+			}
+			if ($exactPackage) {
+				return null;
 			}
 		}
 
@@ -213,7 +178,7 @@ class MarketplaceTables
 	 *
 	 * @param array<string, mixed> $row platform hariç alanlar (+ isteğe bağlı stock_deducted)
 	 */
-	public static function upsertOrder(string $platform, array $row, bool $fullUpdate = true): int
+	public static function upsertOrder(string $platform, array $row, bool $fullUpdate = true, bool $exactPackage = false): int
 	{
 		self::ensureSchema();
 
@@ -224,7 +189,7 @@ class MarketplaceTables
 			return 0;
 		}
 
-		$existing = self::findOrder($platform, $orderNumber, $packageId);
+		$existing = self::findOrder($platform, $orderNumber, $packageId, $exactPackage);
 		$now = (string) ($row['last_sync_at'] ?? date('Y-m-d H:i:s'));
 
 		if ($existing) {
@@ -285,7 +250,7 @@ class MarketplaceTables
 				$newTotal = (float) ($row['total_price'] ?? 0);
 				$oldTotal = (float) ($existing['total_price'] ?? 0);
 
-				if ($newTotal > 1 || $oldTotal <= 0) {
+				if (($row['total_price_confirmed'] ?? false) === true || $newTotal > 1 || $oldTotal <= 0) {
 					$update['total_price'] = $newTotal;
 				}
 			}
@@ -319,7 +284,7 @@ class MarketplaceTables
 			return (int) $id;
 		}
 
-		$found = self::findOrder($platform, $orderNumber, $packageId);
+		$found = self::findOrder($platform, $orderNumber, $packageId, $exactPackage);
 
 		return $found ? (int) $found['id'] : 0;
 	}

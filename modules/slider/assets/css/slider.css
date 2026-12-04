@@ -21,7 +21,9 @@
 	bottom: 0;
 	opacity: 0;
 	visibility: hidden;
-	transition: opacity .5s ease, visibility .5s ease;
+	transform: translateX(44px);
+	transition: opacity .65s cubic-bezier(.22, .68, 0, 1), transform .65s cubic-bezier(.22, .68, 0, 1), filter .65s ease, visibility .65s ease;
+	filter: blur(5px);
 	padding: 0;
 	border-radius: 0.5rem;
 }
@@ -32,6 +34,27 @@
 	opacity: 1;
 	visibility: visible;
 	z-index: 1;
+	transform: translateX(0);
+	filter: blur(0);
+}
+
+.fshop-slider--hero .fshop-slider__slide.is-leaving {
+	z-index: 2;
+	visibility: visible;
+	opacity: 0;
+	filter: blur(5px);
+}
+
+.fshop-slider--hero .fshop-slider__slide.is-leaving--next {
+	transform: translateX(-44px);
+}
+
+.fshop-slider--hero .fshop-slider__slide.is-leaving--prev {
+	transform: translateX(44px);
+}
+
+.fshop-slider--hero[data-transition-direction="prev"] .fshop-slider__slide:not(.is-active):not(.is-leaving) {
+	transform: translateX(-44px);
 }
 
 .fshop-slider--hero .fshop-slider__image {
@@ -159,9 +182,37 @@
 	will-change: transform;
 }
 
-.fshop-slider--promo .fshop-slider__slide {
+.fshop-slider--promo[data-slider-per-view="2"] .fshop-slider__slide {
 	flex: 0 0 calc(50% - 8px);
 	min-width: calc(50% - 8px);
+}
+
+.fshop-slider--promo[data-slider-per-view="3"] .fshop-slider__slide {
+	flex: 0 0 calc(33.333% - 11px);
+	min-width: calc(33.333% - 11px);
+}
+
+.fshop-slider--promo[data-slider-layout="grid"] .fshop-slider__viewport {
+	overflow: visible;
+}
+
+.fshop-slider--promo[data-slider-layout="grid"] .fshop-slider__track {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	transform: none;
+	transition: none;
+	will-change: auto;
+}
+
+.fshop-slider--promo[data-slider-layout="grid"][data-slider-per-view="2"] .fshop-slider__track {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.fshop-slider--promo[data-slider-layout="grid"] .fshop-slider__slide {
+	flex: none;
+	min-width: 0;
+	width: auto;
+	max-width: none;
 }
 
 .fshop-slider__promo-card {
@@ -254,17 +305,48 @@
 	right: 8px;
 }
 
-.fshop-slider__counter {
+.fshop-slider__timer {
 	position: absolute;
-	top: 16px;
-	right: 16px;
+	top: 14px;
+	right: 14px;
 	z-index: 5;
-	background: rgba(255, 255, 255, 0.88);
-	border-radius: 6px;
-	padding: 6px 12px;
-	font-size: 12px;
-	font-weight: 600;
-	color: #1a1a1a;
+	width: 46px;
+	height: 46px;
+	color: #fff;
+	filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .4));
+}
+
+.fshop-slider__timer svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	transform: rotate(-90deg);
+}
+
+.fshop-slider__timer-track,
+.fshop-slider__timer-progress {
+	fill: rgba(0, 0, 0, .2);
+	stroke: rgba(255, 255, 255, .45);
+	stroke-width: 2;
+}
+
+.fshop-slider__timer-progress {
+	fill: none;
+	stroke: #fff;
+	stroke-linecap: round;
+	stroke-dasharray: 119.38;
+	stroke-dashoffset: 0;
+}
+
+.fshop-slider__timer-count {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	font-size: 10px;
+	font-weight: 700;
 }
 
 /* ===== Responsive ===== */
@@ -284,18 +366,34 @@
 	.fshop-slider--hero .fshop-slider__arrow--prev { left: 8px; }
 	.fshop-slider--hero .fshop-slider__arrow--next { right: 8px; }
 
-	.fshop-slider--hero .fshop-slider__counter {
+	.fshop-slider--hero .fshop-slider__timer {
 		top: 8px;
 		right: 8px;
-		padding: 4px 8px;
+		width: 40px;
+		height: 40px;
 	}
 
-	.fshop-slider--promo .fshop-slider__slide {
+	.fshop-slider--promo .fshop-slider__slide,
+	.fshop-slider--promo[data-slider-per-view="2"] .fshop-slider__slide,
+	.fshop-slider--promo[data-slider-per-view="3"] .fshop-slider__slide {
 		flex: 0 0 100%;
 		min-width: 100%;
+	}
+
+	.fshop-slider--promo[data-slider-layout="grid"] .fshop-slider__track,
+	.fshop-slider--promo[data-slider-layout="grid"][data-slider-per-view="2"] .fshop-slider__track {
+		grid-template-columns: 1fr;
 	}
 
 	.fshop-slider__promo-content {
 		max-width: 100%;
 	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.fshop-slider--hero .fshop-slider__slide,
+	.fshop-slider--promo .fshop-slider__track {
+		transition-duration: .01ms !important;
+	}
+	.fshop-slider--hero .fshop-slider__slide { filter: none; }
 }

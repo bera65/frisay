@@ -28,6 +28,8 @@ class Order
 			'tax_number' => "varchar(20) NOT NULL DEFAULT '' AFTER `tax_office`",
 			'cargo_company' => "varchar(64) NOT NULL DEFAULT '' AFTER `status`",
 			'tracking_number' => "varchar(64) NOT NULL DEFAULT '' AFTER `cargo_company`",
+			'package' => "tinyint(1) NOT NULL DEFAULT 0",
+			'packed_at' => "datetime DEFAULT NULL",
 			'payment_discount' => "decimal(10,2) NOT NULL DEFAULT 0.00 AFTER `promotion_discount`",
 			'payment_discount_label' => "varchar(128) NOT NULL DEFAULT '' AFTER `payment_discount`",
 			'invoice_type' => "varchar(8) NOT NULL DEFAULT '' AFTER `date_delivered`",
@@ -365,7 +367,7 @@ class Order
 		return $cache[$table];
 	}
 
-	public static function getShippingFee(float $subtotal, ?int $idCargo = null): float
+	public static function getShippingFee(float $subtotal, ?int $idCargo = null, ?array $cart = null, string $city = ''): float
 	{
 		if (!class_exists('Cargo') && is_file(dirname(__DIR__) . '/core/Cargo.php')) {
 			require_once dirname(__DIR__) . '/core/Cargo.php';
@@ -375,7 +377,7 @@ class Order
 			return 0.0;
 		}
 
-		$fee = Cargo::getFeeForAmount($subtotal, $idCargo);
+		$fee = Cargo::getFeeForAmount($subtotal, $idCargo, Cargo::getCartDesi($cart), $city);
 
 		return $fee !== null ? $fee : 0.0;
 	}
@@ -431,12 +433,12 @@ class Order
 		return !in_array($method, $offline, true);
 	}
 
-	public static function getCheckoutTotals(float $subtotal, float $discount = 0.0, ?array $cart = null, ?int $idCargo = null, ?string $paymentMethod = null, ?bool $giftWrap = null): array
+	public static function getCheckoutTotals(float $subtotal, float $discount = 0.0, ?array $cart = null, ?int $idCargo = null, ?string $paymentMethod = null, ?bool $giftWrap = null, string $city = ''): array
 	{
 		$discount = max(0.0, min($subtotal, $discount));
 		$afterDiscount = $subtotal - $discount;
 		$requiresShipping = Cart::requiresShipping($cart);
-		$shipping = $requiresShipping ? self::getShippingFee($afterDiscount, $idCargo) : 0.0;
+		$shipping = $requiresShipping ? self::getShippingFee($afterDiscount, $idCargo, $cart, $city) : 0.0;
 		$paymentMethod = $paymentMethod !== null ? trim($paymentMethod) : self::getSelectedPaymentMethod();
 		$paymentInfo = Module::getPaymentDiscount($paymentMethod, $afterDiscount);
 		$paymentDiscount = min($afterDiscount, (float) ($paymentInfo['amount'] ?? 0));
@@ -466,7 +468,7 @@ class Order
 			'total_formatted' => Tools::displayPrice($total),
 			'free_shipping_min' => (float) ($hints['free_shipping_min'] ?? 0),
 			'requires_shipping' => $requiresShipping,
-			'shipping_from_cargo' => class_exists('Cargo') && Cargo::getFeeForAmount($afterDiscount, $idCargo) !== null,
+			'shipping_from_cargo' => class_exists('Cargo') && Cargo::getFeeForAmount($afterDiscount, $idCargo, Cargo::getCartDesi($cart), $city) !== null,
 			'id_cargo' => $idCargo !== null && $idCargo > 0
 				? $idCargo
 				: (class_exists('Cargo') ? Cargo::getSelectedId() : 0),
@@ -616,7 +618,11 @@ class Order
 				$cargoRow = Cargo::getById($idCargo);
 
 				if (!$cargoRow || empty($cargoRow['active'])) {
-					return self::fail('Lütfen bir kargo firması seçin');
+					return self::fail(translate('Please select a carrier'));
+				}
+
+				if (!Cargo::isAvailableForCity($cargoRow, $city)) {
+					return self::fail(translate('Selected carrier does not serve the delivery city'));
 				}
 
 				Cargo::setSelectedId($idCargo);
@@ -670,7 +676,8 @@ class Order
 			$cart,
 			null,
 			$payment,
-			$giftRequested
+			$giftRequested,
+			$city
 		);
 		$manualDiscountType = strtolower(trim((string) ($data['manual_discount_type'] ?? 'fixed')));
 		$manualDiscountValue = max(0.0, (float) ($data['manual_discount'] ?? 0));
@@ -1234,6 +1241,31 @@ class Order
 			) ?: [];
 
 			$row['item_count'] = count($items);
+			$qtySum = 0.0;
+			foreach ($items as $item) {
+				$qtySum += (float) ($item['qty'] ?? 0);
+			}
+			$row['qty_total'] = $qtySum;
+			$row['qty_label'] = abs($qtySum - round($qtySum)) < 0.001
+				? (string) (int) round($qtySum)
+				: rtrim(rtrim(number_format($qtySum, 3, ',', ''), '0'), ',');
+			$group = 'other';
+			$step = 1;
+			if ($status === self::STATUS_PROCESSING) {
+				$step = 2;
+			} elseif ($status === self::STATUS_SHIPPED) {
+				$step = 3;
+				$group = 'shipped';
+			} elseif ($status === self::STATUS_DELIVERED) {
+				$step = 4;
+				$group = 'delivered';
+			} elseif (in_array($status, [self::STATUS_CANCELLED, self::STATUS_RETURNED, self::STATUS_RETURN_PENDING], true)) {
+				$step = 0;
+				$group = 'cancelled';
+			}
+			$row['board_step'] = $step;
+			$row['board_group'] = $group;
+			$row['board_ts'] = (int) strtotime((string) $row['date_add']);
 			$first = $items[0] ?? null;
 			$row['thumb_product'] = (string) ($first['product_name'] ?? '');
 			$row['first_product_id'] = (int) ($first['id_product'] ?? 0);
@@ -1665,6 +1697,45 @@ class Order
 	}
 
 	/** @return array{used: int, quota: int, pct: float} */
+	/**
+	 * Summary tiles for the orders list: today, preparing, wire pending, shipped.
+	 *
+	 * @return array<string, array{count: int, count_label: string, revenue_formatted: string}>
+	 */
+	public static function getOrdersBoardStats(): array
+	{
+		$today = date('Y-m-d');
+		$wire = "status = ? AND (payment_method LIKE '%transfer%' OR payment_method LIKE '%havale%' OR payment_method LIKE '%wire%' OR payment_method = 'bankwire')";
+
+		return [
+			'today' => self::orderStatRow('DATE(date_add) = ?', [$today]),
+			'preparing' => self::orderStatRow('status = ?', [self::STATUS_PROCESSING]),
+			'wire' => self::orderStatRow($wire, [self::STATUS_PENDING]),
+			'shipped' => self::orderStatRow('status = ?', [self::STATUS_SHIPPED]),
+			'delivered' => self::orderStatRow('status = ?', [self::STATUS_DELIVERED]),
+		];
+	}
+
+	/**
+	 * @param list<int|string> $params
+	 * @return array{count: int, count_label: string, revenue_formatted: string}
+	 */
+	private static function orderStatRow(string $where, array $params): array
+	{
+		$rows = DB::execute(
+			'SELECT COUNT(*) AS cnt, COALESCE(SUM(total), 0) AS revenue FROM orders WHERE ' . $where,
+			$params
+		) ?: [];
+		$row = $rows[0] ?? [];
+		$count = (int) ($row['cnt'] ?? 0);
+
+		return [
+			'count' => $count,
+			'count_label' => number_format($count, 0, ',', '.'),
+			'revenue_formatted' => Tools::displayPrice($row['revenue'] ?? 0),
+		];
+	}
+
 	public static function getOrderGoalStats(): array
 	{
 		$used = self::countAdmin(0);
@@ -1741,6 +1812,15 @@ class Order
 		return $rows;
 	}
 
+	public static function countAdminByStatus(array $filters): array
+	{
+		$sql = 'SELECT status, COUNT(*) AS total FROM orders WHERE 1=1';
+		$params = [];
+		self::applyAdminFilters($sql, $params, 0, $filters['date_from'], $filters['date_to'], $filters);
+
+		return array_map('intval', array_column(DB::execute($sql . ' GROUP BY status', $params) ?: [], 'total', 'status'));
+	}
+
 	public static function countAdmin(int $status = 0, string $dateFrom = '', string $dateTo = '', array $filters = []): int
 	{
 		$sql = 'SELECT COUNT(*) FROM orders WHERE 1=1';
@@ -1752,10 +1832,110 @@ class Order
 	}
 
 	/**
+	 * Filter-aware sales summary for the admin orders report.
+	 *
+	 * @return array<string, int|float|string>
+	 */
+	public static function getAdminReportStats(int $status = 0, array $filters = []): array
+	{
+		$cancelled = self::STATUS_CANCELLED;
+		$returned = self::STATUS_RETURNED;
+		$returnPending = self::STATUS_RETURN_PENDING;
+		$processing = self::STATUS_PROCESSING;
+		$pending = self::STATUS_PENDING;
+		$shipped = self::STATUS_SHIPPED;
+
+		$sql = 'SELECT
+			COUNT(*) AS order_count,
+			COALESCE(SUM(CASE WHEN status NOT IN (?, ?, ?) THEN total ELSE 0 END), 0) AS sales_total,
+			COALESCE(SUM(CASE WHEN status NOT IN (?, ?, ?) THEN 1 ELSE 0 END), 0) AS completed_count,
+			COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) AS cargo_waiting,
+			COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) AS payment_waiting,
+			COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) AS shipped_count,
+			COALESCE(SUM(CASE WHEN status IN (?, ?, ?) THEN 1 ELSE 0 END), 0) AS cancelled_or_returned
+			FROM orders WHERE 1=1';
+		$params = [
+			$cancelled, $returned, $returnPending,
+			$cancelled, $returned, $returnPending,
+			$processing,
+			$pending,
+			$shipped,
+			$cancelled, $returned, $returnPending,
+		];
+
+		self::applyAdminFilters(
+			$sql,
+			$params,
+			$status,
+			(string) ($filters['date_from'] ?? ''),
+			(string) ($filters['date_to'] ?? ''),
+			$filters
+		);
+
+		$row = (DB::execute($sql, $params) ?: [[]])[0] ?? [];
+		$orderCount = (int) ($row['order_count'] ?? 0);
+		$completedCount = (int) ($row['completed_count'] ?? 0);
+		$salesTotal = (float) ($row['sales_total'] ?? 0);
+
+		$previousFilters = $filters;
+		$previousFilters['date_from'] = '';
+		$previousFilters['date_to'] = '';
+		$previousSales = self::getAdminReportPreviousSales($status, $previousFilters, $filters);
+
+		return [
+			'order_count' => $orderCount,
+			'sales_total' => $salesTotal,
+			'sales_total_formatted' => Tools::displayPrice($salesTotal),
+			'average_basket' => $completedCount > 0 ? $salesTotal / $completedCount : 0.0,
+			'average_basket_formatted' => Tools::displayPrice($completedCount > 0 ? $salesTotal / $completedCount : 0),
+			'cargo_waiting' => (int) ($row['cargo_waiting'] ?? 0),
+			'payment_waiting' => (int) ($row['payment_waiting'] ?? 0),
+			'shipped_count' => (int) ($row['shipped_count'] ?? 0),
+			'cancelled_or_returned' => (int) ($row['cancelled_or_returned'] ?? 0),
+			'previous_sales' => $previousSales,
+			'previous_sales_formatted' => Tools::displayPrice($previousSales),
+		];
+	}
+
+	private static function getAdminReportPreviousSales(int $status, array $filters, array $periodFilters): float
+	{
+		$from = trim((string) ($periodFilters['date_from'] ?? ''));
+		$to = trim((string) ($periodFilters['date_to'] ?? ''));
+
+		if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+			return 0.0;
+		}
+
+		$fromDate = DateTimeImmutable::createFromFormat('!Y-m-d', $from);
+		$toDate = DateTimeImmutable::createFromFormat('!Y-m-d', $to);
+
+		if (!$fromDate || !$toDate || $toDate < $fromDate) {
+			return 0.0;
+		}
+
+		$days = $fromDate->diff($toDate)->days + 1;
+		$previousTo = $fromDate->modify('-1 day');
+		$previousFrom = $previousTo->modify('-' . ($days - 1) . ' days');
+		$sql = 'SELECT COALESCE(SUM(CASE WHEN status NOT IN (?, ?, ?) THEN total ELSE 0 END), 0) FROM orders WHERE 1=1';
+		$params = [self::STATUS_CANCELLED, self::STATUS_RETURNED, self::STATUS_RETURN_PENDING];
+
+		self::applyAdminFilters(
+			$sql,
+			$params,
+			$status,
+			$previousFrom->format('Y-m-d'),
+			$previousTo->format('Y-m-d'),
+			$filters
+		);
+
+		return (float) DB::getValue($sql, $params);
+	}
+
+	/**
 	 * @param array<string, mixed> $input
 	 * @return array{
 	 *   reference: string, customer: string, date_from: string, date_to: string,
-	 *   payment_method: string, sku: string, product_name: string, tracking_number: string,
+	 *   payment_method: string, sku: string, product_id: int, product_name: string, tracking_number: string,
 	 *   cargo_company: string, channel: string, sort: string
 	 * }
 	 */
@@ -1788,22 +1968,30 @@ class Order
 		}
 
 		$channel = trim((string) ($input['channel'] ?? 'all'));
+		$timeRange = trim((string) ($input['time_range'] ?? 'all'));
 
 		if (!in_array($channel, ['all', 'store', 'pos'], true)) {
 			$channel = 'all';
 		}
 
+		if (!in_array($timeRange, ['all', 'morning', 'afternoon', 'evening'], true)) {
+			$timeRange = 'all';
+		}
+
 		return [
+			'q' => mb_substr(trim((string) ($input['q'] ?? '')), 0, 128),
 			'reference' => mb_substr(trim((string) ($input['reference'] ?? '')), 0, 32),
 			'customer' => mb_substr(trim((string) ($input['customer'] ?? '')), 0, 128),
 			'date_from' => trim((string) ($input['date_from'] ?? '')),
 			'date_to' => trim((string) ($input['date_to'] ?? '')),
 			'payment_method' => mb_substr(trim((string) ($input['payment_method'] ?? '')), 0, 64),
 			'sku' => mb_substr(trim((string) ($input['sku'] ?? '')), 0, 64),
+			'product_id' => max(0, (int) ($input['product_id'] ?? 0)),
 			'product_name' => mb_substr(trim((string) ($input['product_name'] ?? '')), 0, 128),
 			'tracking_number' => mb_substr(trim((string) ($input['tracking_number'] ?? '')), 0, 64),
 			'cargo_company' => mb_substr(trim((string) ($input['cargo_company'] ?? '')), 0, 128),
 			'channel' => $channel,
+			'time_range' => $timeRange,
 			'id_min' => trim((string) ($input['id_min'] ?? '')),
 			'id_max' => trim((string) ($input['id_max'] ?? '')),
 			'total_min' => trim((string) ($input['total_min'] ?? '')),
@@ -1819,14 +2007,14 @@ class Order
 		$query = [];
 
 		foreach ([
-			'reference', 'customer', 'date_from', 'date_to',
-			'payment_method', 'sku', 'product_name', 'tracking_number',
-			'cargo_company', 'channel', 'id_min', 'id_max', 'total_min', 'total_max',
+			'q', 'reference', 'customer', 'date_from', 'date_to',
+			'payment_method', 'sku', 'product_id', 'product_name', 'tracking_number',
+			'cargo_company', 'channel', 'time_range', 'id_min', 'id_max', 'total_min', 'total_max',
 			'sort', 'dir',
 		] as $key) {
 			$value = trim((string) ($filters[$key] ?? ''));
 
-			if ($value === '' || ($key === 'channel' && $value === 'all')) {
+			if ($value === '' || ($key === 'channel' && $value === 'all') || ($key === 'product_id' && (int) $value <= 0)) {
 				continue;
 			}
 
@@ -1886,6 +2074,17 @@ class Order
 
 		self::applyDateFilters($sql, $params, $dateFrom, $dateTo);
 
+		$search = trim((string) ($filters['q'] ?? ''));
+		if ($search !== '') {
+			$sql .= ' AND (reference LIKE ? OR customer_name LIKE ? OR EXISTS (
+				SELECT 1 FROM order_detail od
+				LEFT JOIN products p ON p.id_product = od.id_product
+				WHERE od.id_order = orders.id_order
+				  AND (od.product_name LIKE ? OR p.stock_code LIKE ? OR p.barcode LIKE ?)
+			))';
+			$params = array_merge($params, array_fill(0, 5, '%' . $search . '%'));
+		}
+
 		$reference = trim((string) ($filters['reference'] ?? ''));
 
 		if ($reference !== '') {
@@ -1926,7 +2125,9 @@ class Order
 
 		$paymentMethod = trim((string) ($filters['payment_method'] ?? ''));
 
-		if ($paymentMethod !== '' && $paymentMethod !== 'all') {
+		if ($paymentMethod === 'wire') {
+			$sql .= " AND (payment_method LIKE '%transfer%' OR payment_method LIKE '%havale%' OR payment_method LIKE '%wire%' OR payment_method = 'bankwire')";
+		} elseif ($paymentMethod !== '' && $paymentMethod !== 'all') {
 			$sql .= ' AND payment_method = ?';
 			$params[] = $paymentMethod;
 		}
@@ -1947,10 +2148,20 @@ class Order
 
 		$channel = trim((string) ($filters['channel'] ?? 'all'));
 
-		if ($channel === 'pos') {
-			$sql .= " AND (payment_method LIKE 'pos\\_%' OR reference LIKE 'POS-%')";
-		} elseif ($channel === 'store') {
-			$sql .= " AND payment_method NOT LIKE 'pos\\_%' AND reference NOT LIKE 'POS-%'";
+		if ($channel === 'pos' || $channel === 'store') {
+			$posCondition = "(LEFT(LOWER(TRIM(COALESCE(payment_method, ''))), 4) = 'pos_'
+				OR LEFT(UPPER(TRIM(COALESCE(reference, ''))), 4) = 'POS-')";
+			$sql .= $channel === 'pos' ? ' AND ' . $posCondition : ' AND NOT ' . $posCondition;
+		}
+
+		$timeRange = trim((string) ($filters['time_range'] ?? 'all'));
+
+		if ($timeRange === 'morning') {
+			$sql .= " AND TIME(date_add) >= '00:00:00' AND TIME(date_add) < '12:00:00'";
+		} elseif ($timeRange === 'afternoon') {
+			$sql .= " AND TIME(date_add) >= '12:00:00' AND TIME(date_add) < '18:00:00'";
+		} elseif ($timeRange === 'evening') {
+			$sql .= " AND TIME(date_add) >= '18:00:00' AND TIME(date_add) <= '23:59:59'";
 		}
 
 		$sku = trim((string) ($filters['sku'] ?? ''));
@@ -1965,6 +2176,16 @@ class Order
 			$like = '%' . $sku . '%';
 			$params[] = $like;
 			$params[] = $like;
+		}
+
+		$productId = (int) ($filters['product_id'] ?? 0);
+
+		if ($productId > 0) {
+			$sql .= ' AND EXISTS (
+				SELECT 1 FROM order_detail od
+				WHERE od.id_order = orders.id_order AND od.id_product = ?
+			)';
+			$params[] = $productId;
 		}
 
 		$productName = trim((string) ($filters['product_name'] ?? ''));
@@ -2034,7 +2255,8 @@ class Order
 		$order['date_formatted'] = Tools::formatDate3($order['date_add']);
 		$order = self::enrichInvoiceFields($order);
 		$order['items'] = DB::execute(
-			'SELECT od.*, p.barcode, p.stock_code, p.vat, p.product_type, p.virtual_kind, p.virtual_file_name
+			'SELECT od.*, p.barcode, p.stock_code, p.vat, p.stock AS product_stock, p.product_type, p.virtual_kind, p.virtual_file_name,
+				(SELECT i.id_image FROM images i WHERE i.id_product = od.id_product ORDER BY i.cover DESC, i.id_image ASC LIMIT 1) AS id_image
 			FROM order_detail od
 			LEFT JOIN products p ON p.id_product = od.id_product
 			WHERE od.id_order = ?
@@ -2047,6 +2269,12 @@ class Order
 			$item['personalizations'] = is_array($lineMetaData['personalizations'] ?? null) ? $lineMetaData['personalizations'] : [];
 			$item['price_formatted'] = Tools::displayPrice($item['price']);
 			$item['total_formatted'] = Tools::displayPrice($item['total']);
+			$item['image_url'] = !empty($item['id_image'])
+				? Product::getImageUrl((int) $item['id_image'])
+				: '';
+			$item['stock_label'] = $item['product_stock'] === null
+				? ''
+				: rtrim(rtrim(number_format((float) $item['product_stock'], 3, '.', ''), '0'), '.');
 			SaleUnit::enrichOrderItem($item);
 			VirtualProduct::enrichAdminOrderItem($item);
 		}
@@ -2961,7 +3189,15 @@ class Order
 			self::restoreStock($idOrder);
 		}
 
-		if (isset($row['status']) && $newStatus !== $oldStatus) {
+		self::dispatchAdminUpdate($idOrder, $order, $oldStatus, $row);
+
+		return self::ok('Sipariş güncellendi');
+	}
+
+	public static function dispatchAdminUpdate(int $idOrder, array $order, int $oldStatus, array $row): void
+	{
+		$newStatus = (int) ($row['status'] ?? $oldStatus);
+		if ($newStatus !== $oldStatus) {
 			$order['status'] = $newStatus;
 			Notification::orderStatusChanged($order, $oldStatus, $newStatus);
 
@@ -2970,13 +3206,10 @@ class Order
 			}
 		}
 
-		$updatedOrder = self::getByIdAdmin($idOrder) ?: $order;
-
 		if (class_exists('Module', false)) {
+			$updatedOrder = self::getByIdAdmin($idOrder) ?: array_replace($order, $row);
 			Module::runHook('order.updated', [$updatedOrder, $oldStatus, $row]);
 		}
-
-		return self::ok('Sipariş güncellendi');
 	}
 
 	/**

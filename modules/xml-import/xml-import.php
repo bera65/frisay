@@ -47,7 +47,7 @@ class XmlImportModule extends ModuleBase
 
 	public function boot(): void
 	{
-		$this->registerAdminMenuLink('XML Import', 'catalog', 88);
+		$this->registerAdminMenuLink('XML Import', 'bulk', 88);
 	}
 
 	public function adminPage(): void

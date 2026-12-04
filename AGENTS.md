@@ -219,3 +219,18 @@ FShop için bir modül yaz.
 - Yerel WAMP: `http://localhost/fshop/`
 - Şema: `install/schema.sql`
 - Demo veri: `install/seed_demo.sql`
+
+## Token ve Bağlam Optimizasyonu
+
+- Görevle ilgisi olmayan dosyaları kesinlikle inceleme.
+- Projenin tamamını tarama; yalnızca gerekli dizin ve dosyalara odaklan.
+- Büyük dosyaları tamamen okumak yerine ilgili fonksiyonları ve bölümleri incele.
+- Bir dosya daha önce incelendiyse gereksiz yere tekrar okuma.
+- Modül geliştirmelerinde MODULE_DEVELOPER_GUIDE.md dosyasını yalnızca gerekli olduğunda oku.
+- Terminal çıktılarında gereksiz uzun logları gösterme; son hata ve ilgili satırları filtrele.
+- Görev kapsamı dışında refactoring yapma.
+- Gereksiz yeni dosya ve dokümantasyon oluşturma.
+- Mevcut mimariyi ve çalışan kodları koru.
+- İşlem tamamlandığında yalnızca değiştirilen dosyaları, yapılan işlemi ve test sonucunu kısa şekilde bildir.
+- Kullanıcı istemedikçe uzun kod açıklamaları üretme.
+- Belirsiz durumlarda tüm projeyi araştırmak yerine önce ilgili dosyaları incele.

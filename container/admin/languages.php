@@ -31,6 +31,13 @@
 					$result = Lang::setDefaultLanguage((string) Tools::getValue('code'));
 					break;
 
+				case 'active':
+					$result = Lang::setLanguageActive(
+						(string) Tools::getValue('code'),
+						(int) Tools::getValue('active') === 1
+					);
+					break;
+
 				case 'rename':
 					$result = Lang::updateLabel(
 						(string) Tools::getValue('code'),
@@ -59,8 +66,20 @@
 		}
 	}
 
+	$languageSearch = trim((string) Tools::getValue('q', ''));
+	$shopLanguages = Lang::getAdminList();
+	if ($languageSearch !== '') {
+		$shopLanguages = array_values(array_filter($shopLanguages, static function (array $language) use ($languageSearch): bool {
+			$text = (string) ($language['code'] ?? '') . ' ' . (string) ($language['label'] ?? '');
+			return function_exists('mb_stripos')
+				? mb_stripos($text, $languageSearch, 0, 'UTF-8') !== false
+				: stripos($text, $languageSearch) !== false;
+		}));
+	}
+
 	$smarty->assign([
-		'shopLanguages' => Lang::getAdminList(),
+		'shopLanguages' => $shopLanguages,
+		'languageSearch' => $languageSearch,
 		'defaultLang' => Lang::getDefault(),
 		'adminDefaultLang' => AdminLang::getDefault(),
 		'adminLangOptions' => AdminLang::getAvailable(),

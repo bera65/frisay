@@ -73,6 +73,23 @@
 	Schema::ensure();
 	Marketplace::ensureSchema();
 
+	$adminMarketplaceQuestions = 0;
+	if ($adminUser) {
+		$questionPlatforms = [];
+		foreach (Marketplace::providers() as $platform => $provider) {
+			if ($provider->supportsMarketplaceQuestions()) {
+				$questionPlatforms[] = $platform;
+			}
+		}
+		if ($questionPlatforms !== []) {
+			$placeholders = implode(', ', array_fill(0, count($questionPlatforms), '?'));
+			$adminMarketplaceQuestions = (int) DB::getValue(
+				"SELECT COUNT(*) FROM marketplace_questions WHERE answered = 0 AND platform IN ($placeholders)",
+				$questionPlatforms
+			);
+		}
+	}
+
 	$adminNavBadges = [
 		'orders' => Order::countAdmin(Order::STATUS_PENDING) + Order::countAdmin(Order::STATUS_PAID) + Order::countAdmin(Order::STATUS_PROCESSING),
 		'returns' => ReturnRequest::countPending(),
@@ -121,6 +138,16 @@
 			? Admin::initialsFromName((string) ($adminUser['full_name'] ?? 'Admin'))
 			: 'A',
 		'adminNavBadges' => $adminNavBadges,
+		'adminUpdateVersion' => $updateStatus['version'] ?? null,
+		'adminMarketplaceQuestions' => $adminMarketplaceQuestions,
+		'adminHeaderNotifications' => $adminUser ? [
+			AdminNotification::getList(5, true),
+			AdminNotification::getList(5, false, '', true),
+		] : [],
+		'adminHeaderMessages' => $adminUser ? [
+			Contact::getAdminList(5, 0, 0),
+			Contact::getAdminList(5, 0, 1),
+		] : [],
 		'adminPosUrl' => Module::isEnabled('pos')
 			? rtrim((string) $adminUrl, '/') . '/pos'
 			: rtrim((string) $domain, '/') . '/pos',

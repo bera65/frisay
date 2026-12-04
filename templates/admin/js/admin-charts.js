@@ -289,4 +289,142 @@
 			plugins: [barLabelPlugin]
 		});
 	})();
+
+	(function renderRetailChart() {
+		var pack = window.__dashboardCharts.retail || null;
+		var el = document.getElementById('nxSalesChart');
+		if (!pack || !el) {
+			return;
+		}
+
+		var range = '7';
+		var chart = null;
+
+		function current() {
+			return pack[range] || pack['7'] || {};
+		}
+
+		function syncText() {
+			var series = current();
+			var title = document.getElementById('nxChartTitle');
+			if (title) {
+				title.textContent = range === '30' ? (pack.range30Title || '') : (pack.range7Title || '');
+			}
+			var rev = document.querySelector('[data-nx-rev]');
+			var profit = document.querySelector('[data-nx-profit]');
+			var mp = document.querySelector('[data-nx-mp]');
+			if (rev) rev.textContent = series.revenue_formatted || '';
+			if (profit) profit.textContent = series.profit_formatted || '';
+			if (mp) mp.textContent = series.marketplace_formatted || '';
+		}
+
+		function paint() {
+			var series = current();
+			syncText();
+			if (chart) {
+				chart.data.labels = series.labels || [];
+				chart.data.datasets[0].data = series.revenue || [];
+				chart.data.datasets[1].data = series.profit || [];
+				chart.data.datasets[2].data = series.marketplace || [];
+				chart.update();
+				return;
+			}
+
+			chart = new Chart(el, {
+				type: 'line',
+				data: {
+					labels: series.labels || [],
+					datasets: [
+						{
+							data: series.revenue || [],
+							borderColor: '#22c55e',
+							backgroundColor: '#22c55e',
+							borderWidth: 2.5,
+							tension: 0.35,
+							pointRadius: 3.5,
+							pointHoverRadius: 5,
+							pointBackgroundColor: '#22c55e',
+							pointBorderColor: '#fff',
+							pointBorderWidth: 1.5
+						},
+						{
+							data: series.profit || [],
+							borderColor: '#f5a524',
+							backgroundColor: '#f5a524',
+							borderWidth: 2.5,
+							tension: 0.35,
+							pointRadius: 3.5,
+							pointHoverRadius: 5,
+							pointBackgroundColor: '#f5a524',
+							pointBorderColor: '#fff',
+							pointBorderWidth: 1.5
+						},
+						{
+							data: series.marketplace || [],
+							borderColor: '#7c5cfc',
+							backgroundColor: '#7c5cfc',
+							borderWidth: 2.5,
+							tension: 0.35,
+							pointRadius: 3,
+							pointHoverRadius: 5,
+							pointBackgroundColor: '#7c5cfc',
+							pointBorderColor: '#fff',
+							pointBorderWidth: 1.5
+						}
+					]
+				},
+				options: {
+					responsive: true,
+					maintainAspectRatio: false,
+					interaction: { mode: 'index', intersect: false },
+					plugins: {
+						legend: { display: false },
+						tooltip: {
+							backgroundColor: '#0f172a',
+							padding: 10,
+							cornerRadius: 8,
+							callbacks: {
+								label: function (ctx) {
+									return ' ' + formatMoney(ctx.raw);
+								}
+							}
+						}
+					},
+					scales: {
+						x: {
+							grid: { display: false },
+							border: { display: false },
+							ticks: { color: '#98a2b3', font: { size: 11, weight: '500' }, maxTicksLimit: 8 }
+						},
+						y: {
+							beginAtZero: true,
+							border: { display: false },
+							grid: { color: '#f2f4f7' },
+							ticks: {
+								color: '#98a2b3',
+								font: { size: 11, weight: '500' },
+								maxTicksLimit: 5,
+								callback: function (value) {
+									return Number(value).toLocaleString('tr-TR', { maximumFractionDigits: 0 });
+								}
+							}
+						}
+					}
+				}
+			});
+			window.__nxRetailChart = chart;
+		}
+
+		document.querySelectorAll('[data-nx-range]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				range = btn.getAttribute('data-nx-range') || '7';
+				document.querySelectorAll('[data-nx-range]').forEach(function (other) {
+					other.classList.toggle('is-active', other === btn);
+				});
+				paint();
+			});
+		});
+
+		paint();
+	})();
 })();

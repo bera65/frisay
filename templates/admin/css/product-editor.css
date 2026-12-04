@@ -478,3 +478,37 @@
 		top: 8px;
 	}
 }
+
+/* Google SERP preview (product SEO tab) */
+.pe-google-preview {
+	padding: 1rem 1.1rem;
+	border: 1px solid var(--adm-border);
+	border-radius: 12px;
+	background: #fff;
+	max-width: 36rem;
+	box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.pe-google-preview__title {
+	font-size: 1.125rem;
+	line-height: 1.35;
+	font-weight: 400;
+	color: #1a0dab;
+	margin-bottom: 0.2rem;
+	word-break: break-word;
+}
+
+.pe-google-preview__url {
+	font-size: 0.8125rem;
+	line-height: 1.4;
+	color: #006621;
+	margin-bottom: 0.35rem;
+	word-break: break-all;
+}
+
+.pe-google-preview__desc {
+	font-size: 0.8125rem;
+	line-height: 1.55;
+	color: #4d5156;
+	word-break: break-word;
+}

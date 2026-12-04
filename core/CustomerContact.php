@@ -28,7 +28,24 @@ class CustomerContact
 			return self::sendEmail($customer, $message, $subject);
 		}
 
+		if ($channel === 'normal') {
+			return self::sendNormal($customer, $message);
+		}
+
 		return ['success' => false, 'message' => adminT('Invalid contact channel')];
+	}
+
+	/** @return array{success: bool, message: string, mode?: string} */
+	private static function sendNormal(array $customer, string $message): array
+	{
+		$idUser = (int) ($customer['id_user'] ?? 0);
+		$idOrder = (int) ($customer['id_order'] ?? 0);
+
+		if ($idUser <= 0 || $idOrder <= 0) {
+			return ['success' => false, 'message' => adminT('Customer has no account for in-site messages')];
+		}
+
+		return Contact::postStoreOrderMessage($idOrder, $idUser, $message);
 	}
 
 	/** @return array{success: bool, message: string, mode?: string, url?: string} */

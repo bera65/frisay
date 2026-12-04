@@ -13,16 +13,8 @@
 	{/foreach}
 </div>
 
-{if $marketplacePlatform == 'trendyol'}
-{include file='admin/marketplace/settings_trendyol.tpl'}
-{elseif $marketplacePlatform == 'hepsiburada'}
-{include file='admin/marketplace/settings_hepsiburada.tpl'}
-{elseif $marketplacePlatform == 'n11'}
-{include file='admin/marketplace/settings_n11.tpl'}
-{elseif $marketplacePlatform == 'prestashop'}
-{include file='admin/marketplace/settings_prestashop.tpl'}
-{elseif $marketplacePlatform == 'frisay'}
-{include file='admin/marketplace/settings_frisay.tpl'}
+{if $marketplaceSettingsHtml !== null}
+{$marketplaceSettingsHtml nofilter}
 {elseif $marketplacePlatform == 'fiyattrend'}
 {include file='admin/marketplace/settings_fiyattrend.tpl'}
 {else}
@@ -31,5 +23,7 @@
 	<p class="text-muted mb-0">Bu pazaryeri entegrasyonu üzerinde çalışıyoruz.</p>
 </div>
 {/if}
+
+{include file='admin/marketplace/profit-settings.tpl'}
 
 {include file='admin/marketplace/_close.tpl'}

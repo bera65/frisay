@@ -3,6 +3,7 @@
 class Cargo
 {
 	public const SESSION_KEY = 'checkout_id_cargo';
+	public const DESTINATION_CITY_SESSION_KEY = 'checkout_cargo_city';
 
 	public static function ensureSchema(): void
 	{
@@ -14,6 +15,7 @@ class Cargo
 					`id_cargo` int(11) NOT NULL AUTO_INCREMENT,
 					`name` varchar(128) NOT NULL,
 					`tracking_url` varchar(512) NOT NULL DEFAULT '',
+					`cities` text NULL,
 					`active` tinyint(1) NOT NULL DEFAULT 1,
 					`is_default` tinyint(1) NOT NULL DEFAULT 0,
 					`position` int(11) NOT NULL DEFAULT 0,
@@ -26,6 +28,10 @@ class Cargo
 			);
 		}
 
+		if (!self::companyColumnExists('cities')) {
+			DB::execute("ALTER TABLE `cargo_companies` ADD COLUMN `cities` text NULL AFTER `tracking_url`");
+		}
+
 		$rates = DB::execute("SHOW TABLES LIKE 'cargo_rates'");
 
 		if (empty($rates)) {
@@ -35,12 +41,28 @@ class Cargo
 					`id_cargo` int(11) NOT NULL,
 					`min_amount` decimal(20,2) NOT NULL DEFAULT 0.00,
 					`max_amount` decimal(20,2) NOT NULL DEFAULT 0.00,
+					`min_desi` decimal(12,2) NOT NULL DEFAULT 0.00,
+					`max_desi` decimal(12,2) NOT NULL DEFAULT 0.00,
+					`rate_type` varchar(16) NOT NULL DEFAULT 'amount',
+					`cities` text NULL,
 					`fee` decimal(20,2) NOT NULL DEFAULT 0.00,
 					`position` int(11) NOT NULL DEFAULT 0,
 					PRIMARY KEY (`id_rate`),
 					KEY `id_cargo` (`id_cargo`)
 				) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
 			);
+		}
+
+		// Existing installations receive the new conditions without replacing their price rules.
+		foreach ([
+			'min_desi' => "decimal(12,2) NOT NULL DEFAULT 0.00 AFTER `max_amount`",
+			'max_desi' => "decimal(12,2) NOT NULL DEFAULT 0.00 AFTER `min_desi`",
+			'rate_type' => "varchar(16) NOT NULL DEFAULT 'amount' AFTER `max_desi`",
+			'cities' => "text NULL AFTER `rate_type`",
+		] as $column => $definition) {
+			if (!self::rateColumnExists($column)) {
+				DB::execute("ALTER TABLE `cargo_rates` ADD COLUMN `" . $column . "` " . $definition);
+			}
 		}
 	}
 
@@ -65,6 +87,14 @@ class Cargo
 		unset($row);
 
 		return $rows;
+	}
+
+	/** Delivery-city restriction for a carrier. An empty list means nationwide. */
+	public static function isAvailableForCity(array $cargo, string $city): bool
+	{
+		$cities = self::cityList((string) ($cargo['cities'] ?? ''));
+		$city = self::normalizeCity($city);
+		return $cities === [] || $city === '' || in_array($city, $cities, true);
 	}
 
 	/** @return array<string, mixed>|null */
@@ -154,6 +184,12 @@ class Cargo
 			$row['id_cargo'] = (int) $row['id_cargo'];
 			$row['min_amount'] = (float) $row['min_amount'];
 			$row['max_amount'] = (float) $row['max_amount'];
+			$row['min_desi'] = (float) ($row['min_desi'] ?? 0);
+			$row['max_desi'] = (float) ($row['max_desi'] ?? 0);
+			$row['rate_type'] = in_array((string) ($row['rate_type'] ?? 'amount'), ['amount', 'desi'], true)
+				? (string) $row['rate_type']
+				: 'amount';
+			$row['cities'] = self::normalizeCities((string) ($row['cities'] ?? ''));
 			$row['fee'] = (float) $row['fee'];
 			$row['position'] = (int) $row['position'];
 			$row['label'] = self::formatRateLabel($row['min_amount'], $row['max_amount'], $row['fee']);
@@ -185,6 +221,23 @@ class Cargo
 		$_SESSION[self::SESSION_KEY] = $id;
 
 		return true;
+	}
+
+	public static function getDestinationCity(): string
+	{
+		return self::normalizeCity((string) ($_SESSION[self::DESTINATION_CITY_SESSION_KEY] ?? ''));
+	}
+
+	public static function setDestinationCity(string $city): void
+	{
+		$city = self::normalizeCity($city);
+
+		if ($city === '') {
+			unset($_SESSION[self::DESTINATION_CITY_SESSION_KEY]);
+			return;
+		}
+
+		$_SESSION[self::DESTINATION_CITY_SESSION_KEY] = $city;
 	}
 
 	/** Checkout’ta seçili kargo yoksa varsayılanı oturuma yaz. */
@@ -227,10 +280,10 @@ class Cargo
 	}
 
 	/**
-	 * Belirli kargo firmasının tutara göre ücreti.
-	 * Aralık yoksa veya eşleşme yoksa 0.
+	 * Belirli kargo firmasının tutar, desi ve teslimat iline göre ücreti.
+	 * İl tanımlı kurallar genel kurallardan önceliklidir.
 	 */
-	public static function getFeeForCargo(float $amount, int $idCargo): float
+	public static function getFeeForCargo(float $amount, int $idCargo, float $desi = 0.0, string $city = ''): float
 	{
 		self::ensureSchema();
 
@@ -251,21 +304,21 @@ class Cargo
 		}
 
 		$amount = max(0.0, $amount);
+		$desi = max(0.0, $desi);
+		$city = self::normalizeCity($city);
 		$matched = null;
 
 		foreach ($rates as $rate) {
-			$min = (float) $rate['min_amount'];
-			$max = (float) $rate['max_amount'];
+			$type = (string) ($rate['rate_type'] ?? 'amount');
+			$min = $type === 'desi' ? (float) ($rate['min_desi'] ?? 0) : (float) $rate['min_amount'];
+			$max = $type === 'desi' ? (float) ($rate['max_desi'] ?? 0) : (float) $rate['max_amount'];
+			$value = $type === 'desi' ? $desi : $amount;
 
-			if ($amount < $min) {
+			if ($value < $min || ($max > 0 && $value > $max)) {
 				continue;
 			}
 
-			if ($max > 0 && $amount > $max) {
-				continue;
-			}
-
-			if ($matched === null || $min >= (float) $matched['min_amount']) {
+			if ($matched === null || self::rateScore($rate) > self::rateScore($matched)) {
 				$matched = $rate;
 			}
 		}
@@ -281,7 +334,7 @@ class Cargo
 	 * Sepet tutarına göre kargo ücreti.
 	 * id verilmezse seçili / varsayılan kargo kullanılır; kargo yoksa null.
 	 */
-	public static function getFeeForAmount(float $amount, ?int $idCargo = null): ?float
+	public static function getFeeForAmount(float $amount, ?int $idCargo = null, float $desi = 0.0, string $city = ''): ?float
 	{
 		self::ensureSchema();
 
@@ -298,7 +351,7 @@ class Cargo
 			return null;
 		}
 
-		return self::getFeeForCargo($amount, $idCargo);
+		return self::getFeeForCargo($amount, $idCargo, $desi, $city);
 	}
 
 	/**
@@ -306,16 +359,23 @@ class Cargo
 	 *
 	 * @return array<int, array{id_cargo:int,name:string,fee:float,fee_formatted:string,selected:bool}>
 	 */
-	public static function getCheckoutOptions(float $amount): array
+	public static function getCheckoutOptions(float $amount, ?array $cart = null, string $city = ''): array
 	{
 		self::ensureSchema();
 
 		$selected = self::ensureSelected();
+		$desi = self::getCartDesi($cart);
+		$city = $city !== '' ? $city : self::getDestinationCity();
 		$options = [];
+		$hasSelected = false;
 
 		foreach (self::getList(true) as $cargo) {
 			$id = (int) $cargo['id_cargo'];
-			$fee = self::getFeeForCargo($amount, $id);
+
+			if (!self::isAvailableForCity($cargo, $city)) {
+				continue;
+			}
+			$fee = self::getFeeForCargo($amount, $id, $desi, $city);
 			$options[] = [
 				'id_cargo' => $id,
 				'name' => (string) $cargo['name'],
@@ -323,9 +383,38 @@ class Cargo
 				'fee_formatted' => $fee > 0 ? Tools::displayPrice($fee) : translate('Free'),
 				'selected' => $selected === $id,
 			];
+			$hasSelected = $hasSelected || $selected === $id;
+		}
+
+		if ($options !== [] && !$hasSelected) {
+			$selected = (int) $options[0]['id_cargo'];
+			self::setSelectedId($selected);
+			$options[0]['selected'] = true;
 		}
 
 		return $options;
+	}
+
+	/** @param array<string, mixed>|null $cart */
+	public static function getCartDesi(?array $cart = null): float
+	{
+		if ($cart === null && class_exists('Cart')) {
+			$cart = Cart::getSummary();
+		}
+
+		$total = 0.0;
+
+		foreach ((array) ($cart['items'] ?? []) as $item) {
+			if (!empty($item['is_virtual']) || (string) ($item['product_type'] ?? '') === 'virtual') {
+				continue;
+			}
+
+			$desi = max(0.0, (float) ($item['desi'] ?? 0));
+			$quantity = max(0.0, (float) ($item['qty'] ?? 0));
+			$total += $desi * $quantity;
+		}
+
+		return round($total, 2);
 	}
 
 	/**
@@ -432,19 +521,19 @@ class Cargo
 	public static function uploadLogo(int $idCargo, array $file): array
 	{
 		if ($idCargo <= 0 || !self::getById($idCargo)) {
-			return ['ok' => false, 'message' => 'Kargo kaydı bulunamadı'];
+			return ['ok' => false, 'message' => translate('Carrier record not found')];
 		}
 
 		if (empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
-			return ['ok' => false, 'message' => 'Dosya seçilmedi'];
+			return ['ok' => false, 'message' => translate('No file selected')];
 		}
 
 		if (!empty($file['error'])) {
-			return ['ok' => false, 'message' => 'Dosya yüklenemedi'];
+			return ['ok' => false, 'message' => translate('File upload failed')];
 		}
 
 		if (($file['size'] ?? 0) > 2 * 1024 * 1024) {
-			return ['ok' => false, 'message' => 'Logo en fazla 2 MB olabilir'];
+			return ['ok' => false, 'message' => translate('Logo must not exceed 2 MB')];
 		}
 
 		$finfo = finfo_open(FILEINFO_MIME_TYPE);
@@ -457,7 +546,7 @@ class Cargo
 		$allowed = ['image/jpeg', 'image/png', 'image/webp'];
 
 		if (!in_array($mime, $allowed, true)) {
-			return ['ok' => false, 'message' => 'Sadece JPG, PNG veya WEBP yükleyebilirsiniz'];
+			return ['ok' => false, 'message' => translate('Only JPG, PNG or WEBP files are allowed')];
 		}
 
 		$dir = self::logoDir();
@@ -466,18 +555,18 @@ class Cargo
 
 		if ($mime === 'image/png') {
 			if (!move_uploaded_file($file['tmp_name'], $targetPath)) {
-				return ['ok' => false, 'message' => 'Logo kaydedilemedi'];
+				return ['ok' => false, 'message' => translate('Logo could not be saved')];
 			}
 		} else {
 			if (!function_exists('imagecreatefromstring') || !function_exists('imagepng')) {
-				return ['ok' => false, 'message' => 'PNG dönüşümü için GD gerekli; lütfen PNG yükleyin'];
+				return ['ok' => false, 'message' => translate('GD is required to convert this logo; please upload a PNG file')];
 			}
 
 			$raw = @file_get_contents($file['tmp_name']);
 			$img = is_string($raw) ? @imagecreatefromstring($raw) : false;
 
 			if ($img === false) {
-				return ['ok' => false, 'message' => 'Görsel okunamadı'];
+				return ['ok' => false, 'message' => translate('Image could not be read')];
 			}
 
 			imagesavealpha($img, true);
@@ -485,7 +574,7 @@ class Cargo
 			imagedestroy($img);
 
 			if (!$ok) {
-				return ['ok' => false, 'message' => 'Logo kaydedilemedi'];
+				return ['ok' => false, 'message' => translate('Logo could not be saved')];
 			}
 		}
 
@@ -493,7 +582,7 @@ class Cargo
 
 		return [
 			'ok' => true,
-			'message' => 'Kargo logosu güncellendi',
+			'message' => translate('Carrier logo updated'),
 			'url' => $url ?: '',
 		];
 	}
@@ -552,8 +641,8 @@ class Cargo
 	}
 
 	/**
-	 * @param array{name:string,tracking_url?:string,active?:bool,is_default?:bool,position?:int} $data
-	 * @param array<int, array{min_amount:float|string,max_amount:float|string,fee:float|string}> $rates
+	 * @param array{name:string,tracking_url?:string,cities?:string,active?:bool,is_default?:bool,position?:int} $data
+	 * @param array<int, array{rate_type?:string,min_amount:float|string,max_amount:float|string,min_desi?:float|string,max_desi?:float|string,cities?:string,fee:float|string}> $rates
 	 * @return array{ok:bool,message:string,id?:int}
 	 */
 	public static function save(?int $id, array $data, array $rates): array
@@ -563,13 +652,14 @@ class Cargo
 		$name = trim((string) ($data['name'] ?? ''));
 
 		if ($name === '') {
-			return ['ok' => false, 'message' => 'Kargo firması adı gerekli'];
+			return ['ok' => false, 'message' => translate('Carrier company name is required')];
 		}
 
 		$now = date('Y-m-d H:i:s');
 		$row = [
 			'name' => mb_substr($name, 0, 128),
 			'tracking_url' => mb_substr(trim((string) ($data['tracking_url'] ?? '')), 0, 512),
+			'cities' => self::normalizeCities((string) ($data['cities'] ?? '')),
 			'active' => !empty($data['active']) ? 1 : 0,
 			'is_default' => !empty($data['is_default']) ? 1 : 0,
 			'position' => max(0, (int) ($data['position'] ?? 0)),
@@ -589,7 +679,7 @@ class Cargo
 		}
 
 		if ($idCargo <= 0) {
-			return ['ok' => false, 'message' => 'Kargo kaydı oluşturulamadı'];
+			return ['ok' => false, 'message' => translate('Carrier record could not be created')];
 		}
 
 		if (!empty($row['is_default'])) {
@@ -601,7 +691,22 @@ class Cargo
 
 		self::replaceRates($idCargo, $rates);
 
-		return ['ok' => true, 'message' => 'Kargo kaydedildi', 'id' => $idCargo];
+		return ['ok' => true, 'message' => translate('Carrier saved'), 'id' => $idCargo];
+	}
+
+	public static function setActive(int $id, bool $active): bool
+	{
+		self::ensureSchema();
+		$cargo = self::getById($id);
+		if (!$cargo) {
+			return false;
+		}
+		$ok = DB::update('cargo_companies', [
+			'active' => $active ? 1 : 0,
+			'is_default' => $active ? (int) $cargo['is_default'] : 0,
+			'date_upd' => date('Y-m-d H:i:s'),
+		], 'id_cargo = :where_id', ['where_id' => $id]);
+		return $ok !== false;
 	}
 
 	/** @return array{ok:bool,message:string} */
@@ -610,18 +715,18 @@ class Cargo
 		self::ensureSchema();
 
 		if ($id <= 0 || !self::getById($id)) {
-			return ['ok' => false, 'message' => 'Kayıt bulunamadı'];
+			return ['ok' => false, 'message' => translate('Record not found')];
 		}
 
 		DB::execute('DELETE FROM cargo_rates WHERE id_cargo = ?', [$id]);
 		DB::execute('DELETE FROM cargo_companies WHERE id_cargo = ?', [$id]);
 		self::deleteLogoFiles($id);
 
-		return ['ok' => true, 'message' => 'Kargo silindi'];
+		return ['ok' => true, 'message' => translate('Carrier deleted')];
 	}
 
 	/**
-	 * @param array<int, array{min_amount?:mixed,max_amount?:mixed,fee?:mixed}> $rates
+	 * @param array<int, array{rate_type?:mixed,min_amount?:mixed,max_amount?:mixed,min_desi?:mixed,max_desi?:mixed,cities?:mixed,fee?:mixed}> $rates
 	 */
 	private static function replaceRates(int $idCargo, array $rates): void
 	{
@@ -632,6 +737,9 @@ class Cargo
 		foreach ($rates as $rate) {
 			$min = (float) str_replace(',', '.', (string) ($rate['min_amount'] ?? 0));
 			$max = (float) str_replace(',', '.', (string) ($rate['max_amount'] ?? 0));
+			$minDesi = (float) str_replace(',', '.', (string) ($rate['min_desi'] ?? 0));
+			$maxDesi = (float) str_replace(',', '.', (string) ($rate['max_desi'] ?? 0));
+			$type = (string) ($rate['rate_type'] ?? 'amount') === 'desi' ? 'desi' : 'amount';
 			$fee = (float) str_replace(',', '.', (string) ($rate['fee'] ?? 0));
 
 			if ($min < 0) {
@@ -642,22 +750,44 @@ class Cargo
 				$max = 0;
 			}
 
+			if ($minDesi < 0) {
+				$minDesi = 0;
+			}
+
+			if ($maxDesi < 0) {
+				$maxDesi = 0;
+			}
+
 			if ($fee < 0) {
 				$fee = 0;
 			}
 
 			$minRaw = trim((string) ($rate['min_amount'] ?? ''));
 			$maxRaw = trim((string) ($rate['max_amount'] ?? ''));
+			$minDesiRaw = trim((string) ($rate['min_desi'] ?? ''));
+			$maxDesiRaw = trim((string) ($rate['max_desi'] ?? ''));
 			$feeRaw = trim((string) ($rate['fee'] ?? ''));
 
-			if ($minRaw === '' && $maxRaw === '' && $feeRaw === '') {
+			if ($minRaw === '' && $maxRaw === '' && $minDesiRaw === '' && $maxDesiRaw === '' && $feeRaw === '') {
 				continue;
+			}
+
+			if ($type === 'amount') {
+				$minDesi = 0;
+				$maxDesi = 0;
+			} else {
+				$min = 0;
+				$max = 0;
 			}
 
 			DB::insert('cargo_rates', [
 				'id_cargo' => $idCargo,
 				'min_amount' => $min,
 				'max_amount' => $max,
+				'min_desi' => $minDesi,
+				'max_desi' => $maxDesi,
+				'rate_type' => $type,
+				'cities' => '',
 				'fee' => $fee,
 				'position' => $position++,
 			]);
@@ -667,13 +797,77 @@ class Cargo
 	private static function formatRateLabel(float $min, float $max, float $fee): string
 	{
 		$minLabel = Tools::displayPrice($min);
-		$feeLabel = $fee > 0 ? Tools::displayPrice($fee) : 'Ücretsiz';
+		$feeLabel = $fee > 0 ? Tools::displayPrice($fee) : translate('Free');
 
 		if ($max <= 0) {
 			return $minLabel . '+ → ' . $feeLabel;
 		}
 
 		return $minLabel . ' – ' . Tools::displayPrice($max) . ' → ' . $feeLabel;
+	}
+
+	private static function normalizeCity(string $city): string
+	{
+		$city = trim($city);
+		$city = strtr($city, [
+			'İ' => 'i', 'I' => 'i', 'ı' => 'i',
+			'Ş' => 's', 'ş' => 's', 'Ğ' => 'g', 'ğ' => 'g',
+			'Ü' => 'u', 'ü' => 'u', 'Ö' => 'o', 'ö' => 'o',
+			'Ç' => 'c', 'ç' => 'c',
+		]);
+		$city = function_exists('mb_strtolower') ? mb_strtolower($city, 'UTF-8') : strtolower($city);
+		$city = preg_replace('/\p{Mn}+/u', '', $city) ?: '';
+		return preg_replace('/\s+/u', ' ', $city) ?: '';
+	}
+
+	private static function rateColumnExists(string $column): bool
+	{
+		global $db;
+
+		try {
+			$stmt = $db->prepare('SHOW COLUMNS FROM `cargo_rates` LIKE ?');
+			$stmt->execute([$column]);
+			return (bool) $stmt->fetch(PDO::FETCH_ASSOC);
+		} catch (Exception $e) {
+			return false;
+		}
+	}
+
+	private static function companyColumnExists(string $column): bool
+	{
+		global $db;
+
+		try {
+			$stmt = $db->prepare('SHOW COLUMNS FROM `cargo_companies` LIKE ?');
+			$stmt->execute([$column]);
+			return (bool) $stmt->fetch(PDO::FETCH_ASSOC);
+		} catch (Exception $e) {
+			return false;
+		}
+	}
+
+	private static function normalizeCities(string $cities): string
+	{
+		return implode(', ', self::cityList($cities));
+	}
+
+	/** @return array<int, string> */
+	private static function cityList(string $cities): array
+	{
+		$parts = preg_split('/[,;\n\r]+/u', $cities) ?: [];
+		$parts = array_map([self::class, 'normalizeCity'], $parts);
+		return array_values(array_unique(array_filter($parts)));
+	}
+
+	/** @param array<string, mixed> $rate */
+	private static function rateScore(array $rate): int
+	{
+		$score = 0;
+		$min = (string) ($rate['rate_type'] ?? 'amount') === 'desi'
+			? (float) ($rate['min_desi'] ?? 0)
+			: (float) ($rate['min_amount'] ?? 0);
+		$score += (int) round($min * 100);
+		return $score;
 	}
 
 	/**
@@ -686,6 +880,7 @@ class Cargo
 		$row['active'] = (int) ($row['active'] ?? 0);
 		$row['is_default'] = (int) ($row['is_default'] ?? 0);
 		$row['position'] = (int) ($row['position'] ?? 0);
+		$row['cities'] = self::normalizeCities((string) ($row['cities'] ?? ''));
 		$row['rates'] = self::getRates($row['id_cargo']);
 		$row['logo_url'] = self::resolveLogoUrl((string) ($row['name'] ?? ''), $row['id_cargo']) ?? '';
 

@@ -12,6 +12,14 @@ class Category
 
 		self::$schemaReady = true;
 
+		$dateUpd = DB::execute("SHOW COLUMNS FROM `categories` LIKE 'date_upd'");
+		if (empty($dateUpd)) {
+			DB::execute(
+				"ALTER TABLE `categories` ADD COLUMN `date_upd` datetime NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER `active`"
+			);
+			DB::execute('UPDATE `categories` SET `date_upd` = NULL');
+		}
+
 		$metaTitle = DB::execute("SHOW COLUMNS FROM `categories` LIKE 'meta_title'");
 
 		if (empty($metaTitle)) {
@@ -50,7 +58,7 @@ class Category
 	}
 
 	/** @var string[] */
-	private const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
+	private const IMAGE_EXTS = ['webp', 'png', 'jpg', 'jpeg', 'gif'];
 
 	public static function getImageFile(int $idCategory): ?string
 	{
@@ -137,9 +145,25 @@ class Category
 
 		self::deleteImage($idCategory);
 
-		$target = $dir . '/' . $idCategory . '.' . $map[$mime];
+		$binary = file_get_contents($file['tmp_name']);
 
-		if (!move_uploaded_file($file['tmp_name'], $target)) {
+		if (!is_string($binary) || $binary === '') {
+			return ['success' => false, 'message' => 'Görsel okunamadı'];
+		}
+
+		$ext = $map[$mime];
+
+		if ($ext !== 'gif') {
+			$converted = ImageWebp::normalizeUploadToWebp($ext, $binary);
+			if ($converted !== null) {
+				$ext = $converted['ext'];
+				$binary = $converted['binary'];
+			}
+		}
+
+		$target = $dir . '/' . $idCategory . '.' . $ext;
+
+		if (!ImageWebp::writeRasterBinary($binary, $target) && !@file_put_contents($target, $binary)) {
 			return ['success' => false, 'message' => 'Görsel kaydedilemedi'];
 		}
 
@@ -310,6 +334,7 @@ class Category
 				$options[] = [
 					'id_category' => $id,
 					'category_name' => $prefix . $name,
+					'category_link' => (string) ($row['category_link'] ?? ''),
 					'depth' => $depth,
 				];
 
@@ -467,6 +492,10 @@ class Category
 	public static function getUrl(array $category): string
 	{
 		global $domain;
+
+		if (class_exists('Seo', true)) {
+			return Seo::categoryUrl($category);
+		}
 
 		return $domain . $category['category_link'];
 	}

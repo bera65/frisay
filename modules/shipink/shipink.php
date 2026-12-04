@@ -13,6 +13,11 @@ class ShipinkModule extends ModuleBase
 	public string $version = '1.0.0';
 	public string $description = 'Shipink API ile kargo gönderisi oluşturur';
 	public string $author = 'FShop';
+	public array $integration = [
+		'category' => 'cargo',
+		'icon' => 'truck',
+		'capabilities' => ['Gönderi oluşturma', 'Kargo takibi', 'Otomatik gönderim'],
+	];
 
 	public array $displayHooks = [
 		'admin_order_detail' => 'Sipariş detayında Shipink paneli',

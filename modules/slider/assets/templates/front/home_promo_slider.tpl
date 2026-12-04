@@ -6,7 +6,7 @@
 	</div>
 	{/if}
 
-	<div class="fshop-slider fshop-slider--promo" data-slider-type="promo" data-slider-per-view="2">
+	<div class="fshop-slider fshop-slider--promo" data-slider-type="promo" data-slider-layout="{$promoLayout|default:'grid'|escape}" data-slider-per-view="{$promoColumns|default:3}">
 		<div class="fshop-slider__viewport site-container">
 			<div class="fshop-slider__track">
 				{foreach $slides as $slide}
@@ -34,7 +34,7 @@
 			</div>
 		</div>
 
-		{if $slides|@count > 1}
+		{if $promoLayout == 'slider' && $slides|@count > $promoColumns}
 		<button type="button" class="fshop-slider__arrow fshop-slider__arrow--prev" aria-label="Önceki">
 			<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
 		</button>

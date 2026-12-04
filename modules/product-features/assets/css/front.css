@@ -1,0 +1,4 @@
+.pf-specs { width: 100%; border-collapse: collapse; }
+.pf-specs th,
+.pf-specs td { padding: 10px 12px; border-bottom: 1px solid #eee; text-align: left; vertical-align: top; }
+.pf-specs th { width: 34%; color: #5c6578; font-weight: 600; }

@@ -5,10 +5,59 @@ Version numbers follow [Semantic Versioning](https://semver.org/).
 
 | Durum | Sürüm |
 |--------|--------|
-| **Yayında (canlı)** | **3.0.2** |
-| **Önceki kararlı** | **3.0.0** |
+| **Tamamlanan sürüm** | **3.2.0** |
+| **Önceki kararlı sürüm** | **3.1.0** |
 
-3.0.0 sonrası geliştirmeler **3.0.2** altında toplandı.
+---
+## [3.2.0] — 2026-12-03
+
+### Added
+- Pazaryeri Siparişleri ekranında Yazdır düğmesinin yanında kârlılık hesaplayıcısı. Alış, satış, kargo, komisyon ve KDV girdileriyle net kâr ve marj hesaplanır. İşlem ücreti ve stopaj seçili pazaryerinin ayarlarından gelir.
+- **Atlas teması** — Mega menü, arama önerileri, kategori şeridi ve Slayt modülüyle yönetilen kampanya alanları. Çok Satanlar vitrini siparişlerin satış adetlerini kullanır. Fırsat, yeni ürün ve öne çıkan ürün vitrinleri de ana sayfada yer alır.
+- **Mira teması** — Bootstrap 5 tabanlı mağaza teması. Tam genişlikte banner, kayan kategori vitrini, dört sütunlu ürün kartları ve kompakt fırsat kartları içerir. Mobil menü soldan açılır. Tema renk ayarları, favicon, kargo takibi, dil ve para birimi seçimi desteklenir.
+- **Sistem güncellemeleri** — Ayarlar → Sistem → Güncellemeler bağlantısı ve yeni sürüm bulunduğunda ana panelde sürüm numarasıyla görünen bildirim.
+- **Admin destek kaynakları** — YouTube, Android Admin uygulaması, Chrome ürün kopyalama uzantısı ve API dokümantasyonu için bağlantı düğmeleri.
+
+### Changed
+- Kârlılık hesaplayıcısında satış tutarı ve kesintilerin yarım halka grafiği, tutar ve pay tablosu ve ayrı KDV dökümü. Zarar durumunda net tutar kırmızı gösterilir.
+- **Admin medya kütüphanesi** — Görsellerin yanında PDF, ZIP, TXT, DOC ve DOCX dosyaları listelenir. `img/media` ve `img/document` klasörlerine dosya yüklenebilir. Ürün görseli alanları yalnızca resim seçimine izin verir.
+- **Next ödeme sayfası** — Misafirler giriş formundan hesabına giriş yapabilir, etkin sosyal giriş seçeneklerini kullanabilir, üye olmadan devam edebilir veya kayıt olabilir.
+- **Next ürün sayfası** — Küçük görseller ana görselin altında. Galeri ve ürün bilgileri masaüstünde 5/12 ve 7/12 oranında, ortak çerçeve içinde gösterilir.
+
+### Fixed
+- Varyant seçildiğinde üstü çizili fiyat ve indirim rozeti güncellenir. Varyantlarda aynı indirim tutarı veya oranı gösterilebilir. Ürün listesi ve hızlı görünüm aynı fiyat hesabını kullanır.
+- **Next fatura formu** — Ödeme ekranındaki Fatura Bilgisi Ekle düğmesi isteğe bağlı fatura alanlarını açıp kapatır.
+- **Next bülten düğmesi** — Footer’daki abonelik etiketi mağaza diline göre gösterilir.
+
+### Security
+- Görsel ve XML içe aktarmalarında her yönlendirme hedefi bağlantıdan önce doğrulanır ve doğrulanan IP kullanılır. Görsellerde 5 MB sınırı indirme sırasında uygulanır. Uzaktan XML indirme cURL gerektirir.
+- Modül API’sinin CSRF muafiyeti, kayıtlı ödeme ve kargo webhook’larının POST uçlarıyla sınırlandırıldı. İyzico’nun mağaza dönüş yolu korundu.
+
+---
+## [3.1.0] — 2026-11-09
+
+### Added
+- **Otomatik SEO** — Seo ve Görünüm altında ürün, kategori ve marka için meta şablonu. `{NAME}`, `{CATEGORY}`, `{BRAND}`, `{PRICE}`, `{SITE}` ve kategoride `{PARENT}` etiketleri; yazarken Google önizlemesi; yalnız boş meta alanları veya tüm kayıtlar. Şablon seçilen dile yazılır; varsayılan dil ana kaydı da günceller
+- **Çoklu dil adresleri** — Varsayılan dil öneksiz kalır. Diğer diller `/en/`, `/ru/` gibi önek alır. Sayfada `hreflang`, site haritasında her adresin dil karşılıkları
+- **Arama motoru doğrulama** — Google, Yandex, Bing ve Pinterest meta kodu veya doğrulama dosyası; etiketler mağaza `<head>` içine yazılır
+- **SEO sayfası** — Sayfa listesi, slug, meta başlık, meta açıklama, index/noindex; başlık ve açıklama uzunluğuna göre renk; düzenlenebilir `robots.txt`; ürün, kategori, marka ve CMS link yapıları; 301 yönlendirme
+- **LLMs.txt** — Yönetimden otomatik taslak veya elle düzenleme
+- **Site haritası** — Sayfa, kategori, marka ve ürünler ayrı dosyalarda; büyük listeler 10.000’lik sayfalara bölünür; `lastmod`, `changefreq` ve `priority`
+- **Tema silme** — Aktif tema ve sistem temaları dışında silme. Demo modunda tema ve modül silme kapalı
+
+### Changed
+- **Admin rozetleri** — Sipariş, mesaj, iptal, bildirim ve güncelleme sayaçları hafif oval; mavi, turuncu, kırmızı, mor ve krem
+- **Admin üst çubuk** — Görünür arama kutusu kaldırıldı; Ctrl+K komut paleti duruyor
+- **Liste filtreleri** — İptal, marka, tedarikçi ve iade talepleri sipariş/kategori düzeninde. Hesabım ve kargolar ürün listesi gibi; Yeni düğmesi Filtrele’nin yanında. Şifre ve kargo ayrıntıları düzenleme ekranında
+- **Canonical adres** — Vitrin temalarında canonical ve Open Graph, açık olan sayfanın adresini kullanır
+- **robots.txt** — Dinamik sunulur; sitemap satırı site adresini, alt klasör kurulumunu da kapsayacak şekilde yazar
+- **Ürün schema.org** — Teklif dövizi mağaza dövizi; fiyat seçili varsayılan varyasyondan. Doğrulanmayan SSS, iade politikası, çalışma saati ve fiyat bitiş tarihi çıkarıldı
+- **Admin giriş** — Giriş sayfası yenilendi
+
+### Fixed
+- **İletişim formu** — Gizli alan tarayıcı tarafından doldurulduğu için mesaj yönetime düşmüyordu
+- **Dil önekli ürün linki** — `/en/...` ve `/ru/...` ürün adresleri ana sayfayı açıyordu
+- **Site haritası görünümü** — Tarayıcı ham XML’i stil hatası gibi gösteriyordu; sitemap artık okunur bir liste olarak açılır
 
 ---
 ## [3.0.2] — 2026-10-26

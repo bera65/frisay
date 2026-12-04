@@ -14,6 +14,11 @@ class FiyattrendModule extends ModuleBase
 	public string $version = '1.0.0';
 	public string $description = 'FiyatTrend.com ürün karşılaştırması için Google Merchant uyumlu XML feed';
 	public string $author = 'FShop';
+	public array $integration = [
+		'category' => 'marketplace',
+		'icon' => 'chart-no-axes-combined',
+		'capabilities' => ['Ürün XML feed', 'Fiyat karşılaştırma'],
+	];
 
 	public array $displayHooks = [];
 	public array $defaultDisplayHooks = [];

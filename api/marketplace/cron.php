@@ -30,20 +30,8 @@ if ($send !== null && (string) $send === '0') {
 $type = strtolower(trim((string) Tools::getValue('type', 'orders')));
 $platform = strtolower(trim((string) Tools::getValue('platform', 'trendyol')));
 
-if (!Marketplace::isOrderPlatform($platform)) {
-	$platform = 'trendyol';
-}
-
 if ($type === 'questions' || $type === 'qna') {
-	if ($platform === 'prestashop' || $platform === 'frisay') {
-		$result = ['ok' => true, 'message' => 'Bu pazaryerinde soru-cevap yok', 'count' => 0];
-	} elseif ($platform === 'hepsiburada') {
-		$result = Hepsiburada\QuestionService::syncQuestions(1, 50);
-	} elseif ($platform === 'n11') {
-		$result = N11\QuestionService::syncQuestions(0, 50);
-	} else {
-		$result = Trendyol\QuestionService::syncQuestions(0, 50);
-	}
+	$result = Marketplace::syncQuestionsForPlatform($platform);
 } else {
 	$start = trim((string) Tools::getValue('start_date', ''));
 	$end = trim((string) Tools::getValue('end_date', ''));

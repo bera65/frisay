@@ -20,6 +20,8 @@
 		return;
 	}
 
+	Seo::redirectIfNotCanonical(Product::getLink($product));
+
 	$images = Product::getImages($idProduct);
 
 	if (!$images) {
@@ -48,7 +50,19 @@
 
 	$globalCargoDay = max(0, (int) Settings::get('CARGO_DAY'));
 	$productCargoDay = max(0, (int) ($product['cargo_day'] ?? 0));
-	$variationData = ProductVariation::getForStorefront($idProduct, (float) $product['price']);
+	$havalePercent = Module::getPaymentModule('bank_transfer')
+		? (float) Module::getPaymentDiscount('bank_transfer', 100)['percent']
+		: (float) (Settings::get('BANKWIRE_DISCOUNT_PERCENT') ?: Settings::get('HAVALE') ?: 0);
+
+	$referenceOldPrice = (float) ($product['old_price'] ?? 0);
+	$variationData = ProductVariation::getForStorefront(
+		$idProduct,
+		(float) $product['price'],
+		$referenceOldPrice,
+		$havalePercent,
+		(float) $product['price_before_group_discount'],
+		(string) ($product['variation_discount_mode'] ?? 'amount')
+	);
 	$optionData = ProductOption::getForStorefront($idProduct);
 	$personalizationFields = ProductPersonalization::getForStorefront($idProduct);
 
@@ -77,9 +91,21 @@
 		}
 	}
 
-	$havalePercent = Module::getPaymentModule('bank_transfer')
-		? (float) Module::getPaymentDiscount('bank_transfer', 100)['percent']
-		: (float) (Settings::get('BANKWIRE_DISCOUNT_PERCENT') ?: Settings::get('HAVALE') ?: 0);
+	$pagePrice = (float) $product['price'];
+	$pageOldPrice = 0.0;
+	$showPageOldPrice = $referenceOldPrice > $pagePrice && $referenceOldPrice > 0;
+
+	if (!empty($variationData['has_variations'])) {
+		$defaultVariation = ProductVariation::pickDefaultStorefrontItem($variationData['items']);
+
+		if ($defaultVariation) {
+			$pagePrice = (float) ($defaultVariation['price'] ?? 0);
+			$showPageOldPrice = !empty($defaultVariation['has_discount']);
+			$pageOldPrice = $showPageOldPrice ? (float) ($defaultVariation['old_price'] ?? 0) : 0.0;
+		}
+	} else {
+		$pageOldPrice = $showPageOldPrice ? $referenceOldPrice : 0.0;
+	}
 
 	if (!empty(DB::execute("SHOW TABLES LIKE 'product_reviews'"))) {
 		$reviewStat = DB::execute(
@@ -94,14 +120,18 @@
 		}
 	}
 
+	$schemaProduct = $product;
+	$schemaProduct['price'] = $pagePrice;
+
 	$smarty->assign([
 		'product' 			=> $product,
 		'productUrl'		=> Product::getLink($product),
 		'productName' 		=> $product['product_name'],
 		'brandName' 		=> $product['brand_name'],
 		'brandUrl' 			=> Brand::getUrl(['brand_link' => $product['brand_link']]),
-		'price' 			=> (float) $product['price'],
-		'oldPrice' 			=> (float) $product['old_price'],
+		'price' 			=> $pagePrice,
+		'oldPrice' 			=> $pageOldPrice,
+		'showPageOldPrice'	=> $showPageOldPrice,
 		'shortDescription' 	=> trim((string) ($product['short_description'] ?? '')),
 		'description' 		=> $product['description'],
 		'imageUrl' 			=> $images[0]['url'],
@@ -122,7 +152,7 @@
 		'relatedProducts'	=> $relatedData['products'],
 		'relatedProductsTitle' => $relatedData['title'],
 		'brandProducts'		=> $brandProducts,
-		'cartPromoOffers' => CartPromotion::getProductPageOffers((float) $product['price']),
+		'cartPromoOffers' => CartPromotion::getProductPageOffers($pagePrice),
 		'hasVariations'     => !empty($variationData['has_variations']),
 		'variationGroups'   => $variationData['groups'],
 		'variationItemsJson' => Security::jsonForHtmlScript($variationData['items']),
@@ -138,7 +168,7 @@
 			['name' => $product['product_name'], 'url' => ''],
 		],
 		'schemaJsonLd' => SchemaOrg::getProductScripts(
-			$product,
+			$schemaProduct,
 			$images,
 			[
 				['name' => translate('Home Page'), 'url' => rtrim($domain, '/') . '/'],

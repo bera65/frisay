@@ -70,35 +70,33 @@ class CancelRequest
 		);
 	}
 
-	public static function countAdmin(int $status = 0): int
+	public static function countAdmin(int $status = 0, array $filters = []): int
 	{
-		if ($status > 0) {
-			return (int) DB::getValue(
-				'SELECT COUNT(*) FROM cancel_requests WHERE status = ?',
-				[$status]
-			);
-		}
+		$filter = self::adminFilterSql($status, $filters);
 
-		return (int) DB::getValue('SELECT COUNT(*) FROM cancel_requests');
+		return (int) DB::getValue(
+			'SELECT COUNT(*) FROM cancel_requests cr
+			INNER JOIN orders o ON o.id_order = cr.id_order
+			LEFT JOIN users u ON u.id_user = cr.id_user
+			' . $filter['where'],
+			$filter['params']
+		);
 	}
 
-	public static function getAdminList(int $status, int $limit, int $offset): array
+	public static function getAdminList(int $status, int $limit, int $offset, array $filters = []): array
 	{
-		$params = [];
-		$where = '';
-
-		if ($status > 0) {
-			$where = 'WHERE cr.status = ?';
-			$params[] = $status;
-		}
+		$filter = self::adminFilterSql($status, $filters);
+		$params = $filter['params'];
 
 		$rows = DB::execute(
 			'SELECT cr.*, o.reference, o.total, o.status AS order_status, o.date_add AS order_date,
-				u.user_full_name AS customer_name, u.phone AS customer_phone, u.email AS customer_email
+				COALESCE(u.user_full_name, o.customer_name) AS customer_name,
+				COALESCE(u.phone, o.customer_phone) AS customer_phone,
+				COALESCE(u.email, o.customer_email) AS customer_email
 			FROM cancel_requests cr
 			INNER JOIN orders o ON o.id_order = cr.id_order
-			INNER JOIN users u ON u.id_user = cr.id_user
-			' . $where . '
+			LEFT JOIN users u ON u.id_user = cr.id_user
+			' . $filter['where'] . '
 			ORDER BY cr.id_cancel DESC
 			LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset,
 			$params
@@ -107,15 +105,52 @@ class CancelRequest
 		return self::enrichRows($rows);
 	}
 
+	/** @param array{order?: string, customer?: string} $filters @return array{where: string, params: list<mixed>} */
+	private static function adminFilterSql(int $status, array $filters): array
+	{
+		$where = [];
+		$params = [];
+
+		if ($status > 0) {
+			$where[] = 'cr.status = ?';
+			$params[] = $status;
+		}
+
+		$order = trim((string) ($filters['order'] ?? ''));
+
+		if ($order !== '') {
+			$where[] = '(o.reference LIKE ? OR cr.id_order = ?)';
+			$params[] = '%' . $order . '%';
+			$params[] = (int) $order;
+		}
+
+		$customer = trim((string) ($filters['customer'] ?? ''));
+
+		if ($customer !== '') {
+			$where[] = '(COALESCE(u.user_full_name, o.customer_name) LIKE ? OR COALESCE(u.phone, o.customer_phone) LIKE ? OR COALESCE(u.email, o.customer_email) LIKE ?)';
+			$like = '%' . $customer . '%';
+			$params[] = $like;
+			$params[] = $like;
+			$params[] = $like;
+		}
+
+		return [
+			'where' => $where === [] ? '' : 'WHERE ' . implode(' AND ', $where),
+			'params' => $params,
+		];
+	}
+
 	public static function getByIdAdmin(int $idCancel): ?array
 	{
 		$rows = DB::execute(
 			'SELECT cr.*, o.reference, o.total, o.status AS order_status, o.date_add AS order_date,
 				o.payment_method, o.customer_name, o.customer_phone,
-				u.user_full_name AS user_name, u.phone AS user_phone, u.email AS user_email
+				COALESCE(u.user_full_name, o.customer_name) AS user_name,
+				COALESCE(u.phone, o.customer_phone) AS user_phone,
+				COALESCE(u.email, o.customer_email) AS user_email
 			FROM cancel_requests cr
 			INNER JOIN orders o ON o.id_order = cr.id_order
-			INNER JOIN users u ON u.id_user = cr.id_user
+			LEFT JOIN users u ON u.id_user = cr.id_user
 			WHERE cr.id_cancel = ?
 			LIMIT 1',
 			[$idCancel]

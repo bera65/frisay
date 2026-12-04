@@ -116,6 +116,7 @@ class AdminMenuFavorites
 			'coupons' => self::item('coupons', 'Coupons', 'ticket-percent', $adminUrl . 'coupons', ['coupons', 'coupon', 'cart-promotion']),
 			'cargos' => self::item('cargos', 'Shipping', 'truck', $adminUrl . 'cargos', ['cargos']),
 			'stock-analysis' => self::item('stock-analysis', 'Stock Analysis', 'bar-chart-3', $adminUrl . 'stock-analysis', ['stock-analysis']),
+			'reports' => self::item('reports', 'Reports', 'pie-chart', $adminUrl . 'reports', ['reports']),
 			'products' => self::item('products', 'Products', 'package', $adminUrl . 'products', ['products', 'product']),
 			'categories' => self::item('categories', 'Categories', 'folder-tree', $adminUrl . 'categories', ['categories', 'category']),
 			'brands' => self::item('brands', 'Brands', 'tag', $adminUrl . 'brands', ['brands', 'brand']),

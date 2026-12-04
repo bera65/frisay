@@ -34,9 +34,16 @@
 			</p>
 			{/if}
 		</div>
-		{if $thread.is_order_thread}
-		<a href="{$adminUrl}order?id={$thread.id_order}" class="btn btn-outline-dark btn-sm">{'Open order'|adminT}</a>
-		{/if}
+		<div class="d-flex gap-2">
+			{if $thread.is_order_thread}
+			<a href="{$adminUrl}order?id={$thread.id_order}" class="btn btn-outline-dark btn-sm">{'Open order'|adminT}</a>
+			{/if}
+			<form method="post" onsubmit="return confirm('{'Delete this conversation?'|adminT|escape:'javascript'}');">
+				<input type="hidden" name="deleteConversation" value="1">
+				<input type="hidden" name="token" value="{$adminToken|escape}">
+				<button type="submit" class="btn btn-outline-danger btn-sm">{'Delete conversation'|adminT}</button>
+			</form>
+		</div>
 	</div>
 
 	<div class="contact-admin-thread">

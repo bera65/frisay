@@ -30,6 +30,16 @@
 	var attachBtn = modalEl ? modalEl.querySelector('[data-ml-attach]') : null;
 	var statusModalEl = modalEl ? modalEl.querySelector('[data-ml-status]') : null;
 
+	function pickerOwnsModal() {
+		return modalEl && modalEl.dataset.mlOwner === 'picker';
+	}
+
+	function markProductMediaOwner() {
+		if (modalEl) {
+			modalEl.dataset.mlOwner = 'product';
+		}
+	}
+
 	var currentPath = '';
 	var currentItems = [];
 	var selected = {};
@@ -163,14 +173,14 @@
 	}
 
 	function renderGrid() {
-		if (!gridEl) {
+		if (!gridEl || pickerOwnsModal()) {
 			return;
 		}
 
 		var items = filteredItems();
 		var upCard = renderUpCard();
 		if (!items.length) {
-			gridEl.innerHTML = upCard + '<div class="ml-empty">Bu klasörde görsel yok.</div>';
+			gridEl.innerHTML = upCard + '<div class="ml-empty">Bu klasörde dosya yok.</div>';
 			updateMeta();
 			return;
 		}
@@ -188,9 +198,10 @@
 
 			var isSel = !!selected[item.path];
 			html += ''
-				+ '<div class="ml-item' + (isSel ? ' is-selected' : '') + '" data-type="file" data-path="' + escapeHtml(item.path) + '">'
-				+ '<span class="ml-check"></span>'
-				+ '<div class="ml-thumb"><img src="' + escapeHtml(item.url) + '" alt="" loading="lazy"></div>'
+				+ '<div class="ml-item' + (isSel ? ' is-selected' : '') + (item.is_image ? '' : ' is-unselectable') + '" data-type="file" data-path="' + escapeHtml(item.path) + '">'
+				+ (item.is_image
+					? '<span class="ml-check"></span><div class="ml-thumb"><img src="' + escapeHtml(item.url) + '" alt="" loading="lazy"></div>'
+					: '<div class="ml-thumb ml-thumb--file"><span>' + escapeHtml(String(item.ext || '').toUpperCase()) + '</span></div>')
 				+ '<span class="ml-name" title="' + escapeHtml(item.name) + '">' + escapeHtml(item.name) + '</span>'
 				+ '</div>';
 		});
@@ -258,6 +269,9 @@
 	}
 
 	function loadPath(path) {
+		if (pickerOwnsModal()) {
+			return;
+		}
 		if (!enabled || busy) {
 			return;
 		}
@@ -284,7 +298,7 @@
 				canMkdir = !!data.can_mkdir;
 				renderCrumbs(data.breadcrumbs || []);
 				renderGrid();
-				setModalStatus(canUpload ? 'Bu klasöre yükleme yapılabilir.' : 'Görüntüleme modu — yükleme için media klasörüne gidin.', 'info');
+				setModalStatus(canUpload ? 'Bu klasöre yükleme yapılabilir.' : 'Yükleme için media veya document klasörünü kullanın.', 'info');
 			})
 			.catch(function (err) {
 				setModalStatus((err && err.message) || 'Bağlantı hatası', 'error');
@@ -299,6 +313,7 @@
 		if (!enabled || !modalEl) {
 			return;
 		}
+		markProductMediaOwner();
 		selected = {};
 		if (filterEl) {
 			filterEl.value = '';
@@ -361,21 +376,17 @@
 	}
 
 	function uploadFiles(fileList) {
+		if (pickerOwnsModal()) {
+			return;
+		}
 		if (!canUpload || busy || !fileList || !fileList.length) {
 			if (!canUpload) {
-				setModalStatus('Yükleme yalnızca media klasöründe yapılabilir.', 'error');
+				setModalStatus('Yükleme için media veya document klasörünü kullanın.', 'error');
 			}
 			return;
 		}
 
-		var files = Array.prototype.slice.call(fileList).filter(function (file) {
-			return file && /^image\/(jpeg|png|webp|gif)$/i.test(file.type);
-		});
-
-		if (!files.length) {
-			setModalStatus('Sadece JPG, PNG, WEBP veya GIF yükleyin.', 'error');
-			return;
-		}
+		var files = Array.prototype.slice.call(fileList);
 
 		busy = true;
 		updateMeta();
@@ -400,12 +411,13 @@
 				currentPath = data.path || currentPath;
 				renderCrumbs(data.breadcrumbs || []);
 				(data.uploaded || []).forEach(function (item) {
-					if (item && item.path) {
+					if (item && item.is_image && item.path) {
 						selected[item.path] = true;
 					}
 				});
 				renderGrid();
-				setModalStatus(data.message || 'Yüklendi', 'success');
+				var errors = data.errors || [];
+				setModalStatus(errors.length ? data.message + '. ' + errors.join(' ') : (data.message || 'Yüklendi'), errors.length ? 'error' : 'success');
 			})
 			.catch(function () {
 				setModalStatus('Yükleme hatası', 'error');
@@ -510,6 +522,9 @@
 
 	if (crumbEl) {
 		crumbEl.addEventListener('click', function (e) {
+			if (pickerOwnsModal()) {
+				return;
+			}
 			var btn = e.target.closest('[data-ml-path]');
 			if (!btn) {
 				return;
@@ -520,6 +535,9 @@
 
 	if (gridEl) {
 		gridEl.addEventListener('click', function (e) {
+			if (pickerOwnsModal()) {
+				return;
+			}
 			var item = e.target.closest('.ml-item');
 			if (!item) {
 				return;
@@ -528,6 +546,9 @@
 			var path = item.getAttribute('data-path') || '';
 			if (type === 'dir') {
 				loadPath(path);
+				return;
+			}
+			if (item.classList.contains('is-unselectable')) {
 				return;
 			}
 			if (selected[path]) {
@@ -540,14 +561,21 @@
 	}
 
 	if (filterEl) {
-		filterEl.addEventListener('input', renderGrid);
+		filterEl.addEventListener('input', function () {
+			if (pickerOwnsModal()) {
+				return;
+			}
+			renderGrid();
+		});
 	}
 
 	if (uploadBtn && uploadInput) {
 		uploadBtn.addEventListener('click', function () {
+			if (pickerOwnsModal()) {
+				return;
+			}
 			if (!canUpload) {
-				setModalStatus('Önce media klasörüne gidin veya oluşturun.', 'error');
-				loadPath('media');
+				setModalStatus('Yükleme için media veya document klasörünü kullanın.', 'error');
 				return;
 			}
 			uploadInput.click();
@@ -559,8 +587,11 @@
 
 	if (mkdirBtn) {
 		mkdirBtn.addEventListener('click', function () {
+			if (pickerOwnsModal()) {
+				return;
+			}
 			if (!canMkdir) {
-				setModalStatus('Klasör yalnızca media altında oluşturulabilir.', 'error');
+				setModalStatus('Alt klasör oluşturmak için media veya document klasörünü kullanın.', 'error');
 				return;
 			}
 			var name = window.prompt('Yeni klasör adı');
@@ -592,12 +623,18 @@
 
 	if (refreshBtn) {
 		refreshBtn.addEventListener('click', function () {
+			if (pickerOwnsModal()) {
+				return;
+			}
 			loadPath(currentPath);
 		});
 	}
 
 	if (upBtn) {
 		upBtn.addEventListener('click', function () {
+			if (pickerOwnsModal()) {
+				return;
+			}
 			var parent = parentPath(currentPath);
 			if (parent === null || busy) {
 				return;
@@ -610,10 +647,12 @@
 		attachBtn.addEventListener('click', attachSelected);
 	}
 
-	var mediaHomeBtn = modalEl.querySelector('[data-ml-home-media]');
-	if (mediaHomeBtn) {
-		mediaHomeBtn.addEventListener('click', function () {
-			loadPath('media');
+	modalEl.querySelectorAll('[data-ml-home]').forEach(function (btn) {
+		btn.addEventListener('click', function () {
+			if (pickerOwnsModal()) {
+				return;
+			}
+			loadPath(btn.getAttribute('data-ml-home'));
 		});
-	}
+	});
 })();

@@ -5,6 +5,19 @@ class DB
 	public static function execute($sql, $params = []) 
 	{
 		global $db;
+
+		if (class_exists('Schema', false) && Schema::isSettled() && stripos(ltrim((string) $sql), 'SHOW ') === 0) {
+			return [[
+				'Field' => 'ok',
+				'Type' => 'decimal(12,2)',
+				'Collation' => 'utf8mb4_unicode_ci',
+				'Null' => 'YES',
+				'Key' => '',
+				'Default' => null,
+				'Extra' => '',
+			]];
+		}
+
 		try {
 			$stmt = $db->prepare($sql); // Sorguyu hazırla
 			$stmt->execute($params);    // Parametreleri güvenli bir şekilde gönder

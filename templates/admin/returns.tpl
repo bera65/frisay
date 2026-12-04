@@ -1,21 +1,20 @@
-<div class="compact-filter-bar admin-panel">
-	<form method="get" action="{$adminUrl}returns" id="admReturnsFilterForm" class="compact-filter-form">
-		<select id="rt_status" name="status" class="compact-filter-select" aria-label="{'Status'|adminT}">
-			<option value="0"{if $statusFilter == 0} selected{/if}>{'Status'|adminT}: {'All'|adminT}</option>
-			{foreach $statusOptions as $statusId => $statusLabel}<option value="{$statusId}"{if $statusFilter == $statusId} selected{/if}>{'Status'|adminT}: {$statusLabel|escape}</option>{/foreach}
-		</select>
-		<button type="submit" class="compact-filter-submit">{'Filter'|adminT}</button>
-		<a href="{$adminUrl}returns" class="compact-filter-clear">{'Clear'|adminT}</a>
-		<span class="compact-filter-spacer"></span>
-	</form>
-</div>
-{include file='admin/partials/compact-filter-styles.tpl'}
 
-<div class="ps-panel">
-	<div class="ps-panel__head ps-panel__head--split">
-		<h2>{'Returns'|adminT} {if $returnsTotal > 0}<span class="ps-panel__count">({$returnsTotal})</span>{/if}</h2>
-	</div>
-	<div class="ps-panel__body p-0">
+<div class="admin-panel p-0">
+	<form method="get" action="{$adminUrl}returns" id="admReturnsFilterForm" class="ord-quick">
+		<input type="search" name="customer" value="{$returnFilters.customer|escape}" placeholder="{'Customer'|adminT}" aria-label="{'Customer'|adminT}">
+		<input type="search" name="order" value="{$returnFilters.order|escape}" placeholder="{'Order'|adminT}" aria-label="{'Order'|adminT}">
+		<select name="status" aria-label="{'Status'|adminT}">
+			<option value="0"{if $statusFilter == 0} selected{/if}>{'Status'|adminT}</option>
+			{foreach $statusOptions as $statusId => $statusLabel}
+			<option value="{$statusId}"{if $statusFilter == $statusId} selected{/if}>{$statusLabel|escape}</option>
+			{/foreach}
+		</select>
+		<button type="submit" class="btn btn-primary">{'Filter'|adminT}</button>
+		{if $returnFilters.customer != '' || $returnFilters.order != '' || $statusFilter > 0}
+		<a href="{$adminUrl}returns" class="btn btn-outline-secondary">{'Clear'|adminT}</a>
+		{/if}
+	</form>
+	<div class="p-0">
 		{if $returns|@count}
 		<div class="table-responsive">
 			<table class="table table-hover mb-0">

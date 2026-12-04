@@ -222,22 +222,163 @@ class Lang
 	public static function makeSwitchUrl(string $code): string
 	{
 		$code = strtolower(trim($code));
-		$domain = rtrim((string) Settings::get('DOMAIN'), '/');
-		$folder = rtrim((string) Settings::get('FOLDER'), '/');
-		$redirect = (string) (parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');
+		$path = self::stripUrlPrefix(class_exists('Seo') ? Seo::requestPath() : '/');
 
-		if ($folder !== '' && $folder !== '/' && strpos($redirect, $folder) === 0) {
-			$redirect = substr($redirect, strlen($folder)) ?: '/';
+		if ($code === self::getDefault()) {
+			$domain = rtrim((string) Settings::get('DOMAIN'), '/');
+
+			return $domain . '/?' . http_build_query([
+				'set_lang' => $code,
+				'redirect' => $path,
+			]);
 		}
 
-		if ($redirect === '' || $redirect[0] !== '/') {
-			$redirect = '/' . ltrim($redirect, '/');
+		return self::absoluteUrl(trim($path, '/'), $code);
+	}
+
+	/** @return string[] */
+	public static function prefixedLanguages(): array
+	{
+		$default = self::getDefault();
+
+		return array_values(array_filter(self::getAvailable(), static function (string $code) use ($default): bool {
+			return $code !== $default;
+		}));
+	}
+
+	public static function urlPrefix(string $lang): string
+	{
+		$lang = strtolower(trim($lang));
+
+		if ($lang === '' || $lang === self::getDefault() || !in_array($lang, self::getAvailable(), true)) {
+			return '';
 		}
 
-		return $domain . '/?' . http_build_query([
-			'set_lang' => $code,
-			'redirect' => $redirect,
-		]);
+		return $lang;
+	}
+
+	public static function absoluteUrl(string $path, ?string $lang = null): string
+	{
+		global $domain;
+
+		$prefix = self::urlPrefix($lang ?? self::current());
+		$path = trim($path, '/');
+		$base = rtrim((string) ($domain ?: Settings::get('DOMAIN')), '/');
+
+		if ($prefix === '') {
+			return $path === '' ? $base . '/' : $base . '/' . $path;
+		}
+
+		return $path === '' ? $base . '/' . $prefix : $base . '/' . $prefix . '/' . $path;
+	}
+
+	public static function stripUrlPrefix(string $path): string
+	{
+		$path = '/' . trim($path, '/');
+
+		foreach (self::prefixedLanguages() as $code) {
+			if ($path === '/' . $code) {
+				return '/';
+			}
+
+			$needle = '/' . $code . '/';
+
+			if (strpos($path, $needle) === 0) {
+				$rest = substr($path, strlen($needle) - 1);
+
+				return $rest === '' || $rest === '/' ? '/' : rtrim($rest, '/');
+			}
+		}
+
+		return $path === '/' ? '/' : rtrim($path, '/');
+	}
+
+	/** @return array<int, array{code: string, href: string}> */
+	public static function alternateLinks(?string $path = null): array
+	{
+		if (count(self::getAvailable()) < 2) {
+			return [];
+		}
+
+		$path = $path ?? self::stripUrlPrefix(class_exists('Seo') ? Seo::requestPath() : '/');
+		$path = trim(self::stripUrlPrefix($path), '/');
+		$links = [];
+
+		foreach (self::getAvailable() as $code) {
+			$links[] = [
+				'code' => $code,
+				'href' => self::absoluteUrl($path, $code),
+			];
+		}
+
+		$links[] = [
+			'code' => 'x-default',
+			'href' => self::absoluteUrl($path, self::getDefault()),
+		];
+
+		return $links;
+	}
+
+	public static function applyUrlLanguage(): void
+	{
+		self::ensurePrefixRules();
+		$code = strtolower(trim((string) ($_GET['url_lang'] ?? $_SERVER['REDIRECT_FSHOP_LANG'] ?? $_SERVER['FSHOP_LANG'] ?? '')));
+
+		if ($code === '') {
+			$path = class_exists('Seo') ? Seo::requestPath() : '/';
+
+			foreach (self::prefixedLanguages() as $prefix) {
+				if ($path === '/' . $prefix || strpos($path, '/' . $prefix . '/') === 0) {
+					$code = $prefix;
+					break;
+				}
+			}
+		}
+
+		if ($code !== '' && $code !== self::getDefault() && in_array($code, self::getAvailable(), true)) {
+			$_SESSION['selectLang'] = $code;
+		}
+	}
+
+	public static function ensurePrefixRules(): void
+	{
+		$file = dirname(__DIR__) . '/.htaccess';
+
+		if (!is_file($file) || !is_writable($file)) {
+			return;
+		}
+
+		$content = (string) file_get_contents($file);
+		$codes = self::prefixedLanguages();
+		$group = implode('|', array_map(static function (string $code): string {
+			return str_replace('-', '\\-', $code);
+		}, $codes));
+		$rules = $group === ''
+			? ''
+			: 'RewriteRule ^(' . $group . ')/?$ index.php?container=home&url_lang=$1 [L,QSA]' . "\n"
+				. 'RewriteRule ^(' . $group . ')/(?!admin(?:/|$)|api(?:/|$)|img/|templates/|modules/|install/)(.*)$ $2?url_lang=$1 [QSA,L]' . "\n";
+		$block = "# BEGIN FSHOP_LANG\n" . $rules . "# END FSHOP_LANG";
+		$start = strpos($content, '# BEGIN FSHOP_LANG');
+		$end = strpos($content, '# END FSHOP_LANG');
+
+		if ($start !== false && $end !== false && $end > $start) {
+			$end += strlen('# END FSHOP_LANG');
+
+			if (isset($content[$end]) && $content[$end] === "\n") {
+				$end++;
+			}
+
+			$next = substr($content, 0, $start) . $block . "\n" . substr($content, $end);
+		} else {
+			$anchor = strpos($content, '# BEGIN FSHOP_SEO') !== false ? '# BEGIN FSHOP_SEO' : '# 5. Ürün linki';
+			$next = strpos($content, $anchor) !== false
+				? str_replace($anchor, $block . "\n\n" . $anchor, $content)
+				: $content . "\n" . $block . "\n";
+		}
+
+		if ($next !== $content) {
+			file_put_contents($file, $next);
+		}
 	}
 
 	/** @return array<int, array{code: string, label: string, url: string, active: bool}> */
@@ -267,6 +408,22 @@ class Lang
 
 	/** @return string[] */
 	public static function getAvailable(): array
+	{
+		$inactive = self::getInactiveLanguages();
+		$langs = array_values(array_filter(self::getConfiguredLanguages(), static function (string $code) use ($inactive): bool {
+			return !in_array($code, $inactive, true);
+		}));
+
+		$default = self::getDefault();
+		if (!in_array($default, $langs, true)) {
+			array_unshift($langs, $default);
+		}
+
+		return array_values(array_unique($langs));
+	}
+
+	/** @return string[] */
+	private static function getConfiguredLanguages(): array
 	{
 		$configured = trim((string) Settings::get('SHOP_LANGUAGES'));
 		$langs = [];
@@ -302,6 +459,20 @@ class Lang
 		return array_values(array_unique($langs));
 	}
 
+	/** @return string[] */
+	private static function getInactiveLanguages(): array
+	{
+		$inactive = trim((string) Settings::get('SHOP_INACTIVE_LANGUAGES'));
+		if ($inactive === '') {
+			return [];
+		}
+
+		return array_values(array_unique(array_filter(array_map(static function (string $code): string {
+			$code = strtolower(trim($code));
+			return self::isValid($code) ? $code : '';
+		}, explode(',', $inactive)))));
+	}
+
 	public static function label(string $code): string
 	{
 		$labels = self::getLabels();
@@ -317,6 +488,7 @@ class Lang
 			'fr' => 'Français',
 			'es' => 'Español',
 			'ar' => 'العربية',
+			'ru' => 'Русский',
 		];
 
 		return $builtIn[$code] ?? strtoupper($code);
@@ -335,17 +507,19 @@ class Lang
 		return is_array($decoded) ? $decoded : [];
 	}
 
-	/** @return array<int, array{code: string, label: string, is_default: bool, has_file: bool}> */
+	/** @return array<int, array{code: string, label: string, is_default: bool, is_active: bool, has_file: bool}> */
 	public static function getAdminList(): array
 	{
 		$default = self::getDefault();
+		$active = self::getAvailable();
 		$list = [];
 
-		foreach (self::getAvailable() as $code) {
+		foreach (self::getConfiguredLanguages() as $code) {
 			$list[] = [
 				'code' => $code,
 				'label' => self::label($code),
 				'is_default' => $code === $default,
+				'is_active' => in_array($code, $active, true),
 				'has_file' => is_file(self::getLangFilePath($code)),
 			];
 		}
@@ -361,7 +535,7 @@ class Lang
 			return self::fail('Geçersiz dil kodu (ör. en, tr, de)');
 		}
 
-		$langs = self::getAvailable();
+		$langs = self::getConfiguredLanguages();
 		if (in_array($code, $langs, true)) {
 			return self::fail('Bu dil zaten tanımlı');
 		}
@@ -395,7 +569,7 @@ class Lang
 	public static function removeLanguage(string $code): array
 	{
 		$code = strtolower(trim($code));
-		$langs = self::getAvailable();
+		$langs = self::getConfiguredLanguages();
 
 		if (!in_array($code, $langs, true)) {
 			return self::fail('Dil bulunamadı');
@@ -411,6 +585,8 @@ class Lang
 
 		$langs = array_values(array_filter($langs, static fn(string $l): bool => $l !== $code));
 		self::persistLanguages($langs);
+		$inactive = array_values(array_filter(self::getInactiveLanguages(), static fn(string $l): bool => $l !== $code));
+		Settings::set('SHOP_INACTIVE_LANGUAGES', implode(',', $inactive));
 
 		$labels = self::getLabels();
 		unset($labels[$code]);
@@ -439,11 +615,41 @@ class Lang
 		return self::ok('Varsayılan dil güncellendi');
 	}
 
+	public static function setLanguageActive(string $code, bool $active): array
+	{
+		$code = strtolower(trim($code));
+		if (!in_array($code, self::getConfiguredLanguages(), true)) {
+			return self::fail('Dil bulunamadı');
+		}
+
+		if (!$active && $code === self::getDefault()) {
+			return self::fail('Varsayılan dil pasif yapılamaz');
+		}
+
+		$inactive = self::getInactiveLanguages();
+		$isActive = !in_array($code, $inactive, true);
+		if ($active === $isActive) {
+			return self::ok($active ? 'Dil zaten aktif' : 'Dil zaten pasif');
+		}
+
+		if ($active) {
+			$inactive = array_values(array_filter($inactive, static fn(string $language): bool => $language !== $code));
+		} else {
+			if (count(self::getAvailable()) <= 1) {
+				return self::fail('En az bir aktif dil kalmalıdır');
+			}
+			$inactive[] = $code;
+		}
+
+		Settings::set('SHOP_INACTIVE_LANGUAGES', implode(',', array_values(array_unique($inactive))));
+		return self::ok($active ? 'Dil aktifleştirildi' : 'Dil pasife alındı');
+	}
+
 	public static function updateLabel(string $code, string $label): array
 	{
 		$code = strtolower(trim($code));
 
-		if (!in_array($code, self::getAvailable(), true)) {
+		if (!in_array($code, self::getConfiguredLanguages(), true)) {
 			return self::fail('Dil bulunamadı');
 		}
 
@@ -501,11 +707,11 @@ class Lang
 		return $code !== '' && preg_match('/^[a-z]{2}(-[a-z]{2})?$/', $code) === 1;
 	}
 
-	public static function getLocalizedRow(string $table, string $idField, int $id, array $fields): array
+	public static function getLocalizedRow(string $table, string $idField, int $id, array $fields, ?string $lang = null): array
 	{
 		self::ensureSchema();
 
-		$lang = self::current();
+		$lang = $lang ?? self::current();
 		$default = self::getDefault();
 		$localized = [];
 
@@ -537,9 +743,9 @@ class Lang
 		return $localized;
 	}
 
-	public static function applyProduct(array $row): array
+	public static function applyProduct(array $row, ?string $lang = null): array
 	{
-		return self::applyProductForLang($row, self::current());
+		return self::applyProductForLang($row, $lang ?? self::current());
 	}
 
 	public static function applyProductForLang(array $row, string $lang): array
@@ -595,7 +801,7 @@ class Lang
 		return $row;
 	}
 
-	public static function applyCategory(array $row): array
+	public static function applyCategory(array $row, ?string $lang = null): array
 	{
 		$id = (int) ($row['id_category'] ?? 0);
 
@@ -608,7 +814,7 @@ class Lang
 			'category_link',
 			'meta_title',
 			'meta_description',
-		]);
+		], $lang);
 
 		foreach ($localized as $field => $value) {
 			$row[$field] = $value;
@@ -617,7 +823,7 @@ class Lang
 		return $row;
 	}
 
-	public static function applyBrand(array $row): array
+	public static function applyBrand(array $row, ?string $lang = null): array
 	{
 		$id = (int) ($row['id_brand'] ?? 0);
 
@@ -630,7 +836,7 @@ class Lang
 			'brand_link',
 			'meta_title',
 			'meta_description',
-		]);
+		], $lang);
 
 		foreach ($localized as $field => $value) {
 			$row[$field] = $value;

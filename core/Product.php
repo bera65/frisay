@@ -12,6 +12,14 @@ class Product
 
 		self::$schemaReady = true;
 
+		$dateUpd = DB::execute("SHOW COLUMNS FROM `products` LIKE 'date_upd'");
+		if (empty($dateUpd)) {
+			DB::execute(
+				"ALTER TABLE `products` ADD COLUMN `date_upd` datetime NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER `active`"
+			);
+			DB::execute('UPDATE `products` SET `date_upd` = NULL');
+		}
+
 		$col = DB::execute("SHOW FULL COLUMNS FROM `products` LIKE 'short_description'");
 		$col = $col[0] ?? null;
 
@@ -77,6 +85,12 @@ class Product
 		if (empty($dovizCost)) {
 			DB::execute(
 				"ALTER TABLE `products` ADD COLUMN `doviz_cost` decimal(20,2) NOT NULL DEFAULT 0.00 AFTER `doviz_old_price`"
+			);
+		}
+
+		if (empty(DB::execute("SHOW COLUMNS FROM `products` LIKE 'variation_discount_mode'"))) {
+			DB::execute(
+				"ALTER TABLE `products` ADD COLUMN `variation_discount_mode` varchar(10) NOT NULL DEFAULT 'amount' AFTER `old_price`"
 			);
 		}
 
@@ -181,19 +195,24 @@ class Product
 	{
 		global $domain;
 
+		if (class_exists('Seo', true)) {
+			return Seo::productUrl($row);
+		}
+
 		return $domain
 			. $row['category_link'] . '/'
 			. $row['product_link'].'-'
 			. (int) $row['id_product'];
 	}
 
-	public static function getImageUrl(?int $idImage): string
+	public static function getImageUrl(?int $idImage, string $slug = ''): string
 	{
 		global $domain;
 
 		if ($idImage) {
-			$relative = 'img/products/' . $idImage . '.jpg';
-			if (file_exists(dirname(__DIR__) . '/' . $relative)) {
+			$relative = ImageWebp::productImageRelativeUrl($idImage, $slug !== '' ? $slug : null);
+
+			if ($relative !== null) {
 				return $domain . $relative;
 			}
 		}
@@ -389,7 +408,7 @@ class Product
 		$rows = array_map([self::class, 'enrich'], $rows);
 
 		if (!$rows || !self::reviewsEnabled()) {
-			return self::attachVariationFlags($rows ?: []);
+			return ProductVariation::applyListDisplayPrices(self::attachVariationFlags($rows ?: []));
 		}
 
 		$ids = array_map('intval', array_column($rows, 'id_product'));
@@ -416,10 +435,10 @@ class Product
 		}
 		unset($row);
 
-		return self::attachVariationFlags($rows);
+		return ProductVariation::applyListDisplayPrices(self::attachVariationFlags($rows));
 	}
 
-	/** Liste kartlarında varyasyonlu ürün bayrağı (tek sorgu) */
+	/** Liste kartlarında ürün sayfasından seçim gerektiren ürünleri işaretler. */
 	public static function attachVariationFlags(array $rows): array
 	{
 		if ($rows === []) {
@@ -433,10 +452,16 @@ class Product
 		}
 
 		$placeholders = implode(',', array_fill(0, count($ids), '?'));
+		ProductPersonalization::ensureSchema();
 		$withVariations = DB::execute(
 			'SELECT DISTINCT id_product FROM product_variations WHERE active = 1 AND id_product IN (' . $placeholders . ')',
 			$ids
 		) ?: [];
+		$withPersonalization = DB::execute(
+			'SELECT DISTINCT id_product FROM product_personalization_fields WHERE id_product IN (' . $placeholders . ')',
+			$ids
+		) ?: [];
+		$personalizationMap = array_fill_keys(array_column($withPersonalization, 'id_product'), true);
 		$map = [];
 
 		foreach ($withVariations as $entry) {
@@ -445,6 +470,7 @@ class Product
 
 		foreach ($rows as &$row) {
 			$row['has_variations'] = !empty($map[(int) ($row['id_product'] ?? 0)]);
+			$row['has_personalization'] = isset($personalizationMap[(int) ($row['id_product'] ?? 0)]);
 		}
 		unset($row);
 
@@ -459,8 +485,16 @@ class Product
 			return null;
 		}
 
-		$variationData = ProductVariation::getForStorefront($idProduct, (float) $product['price']);
+		$variationData = ProductVariation::getForStorefront(
+			$idProduct,
+			(float) $product['price'],
+			(float) ($product['old_price'] ?? 0),
+			0.0,
+			(float) $product['price_before_group_discount'],
+			(string) ($product['variation_discount_mode'] ?? 'amount')
+		);
 		$optionData = ProductOption::getForStorefront($idProduct);
+		$defaultVariation = ProductVariation::pickDefaultStorefrontItem($variationData['items'] ?? []);
 		$shortDescription = trim(strip_tags((string) ($product['short_description'] ?? '')));
 
 		if ($shortDescription === '') {
@@ -470,17 +504,18 @@ class Product
 			}
 		}
 
-		return [
+		$result = [
 			'id_product' => (int) $product['id_product'],
 			'product_name' => (string) $product['product_name'],
 			'url' => (string) $product['url'],
 			'image_url' => (string) $product['image_url'],
 			'short_description' => $shortDescription,
-			'price' => (float) $product['price'],
-			'old_price' => (float) ($product['old_price'] ?? 0),
-			'price_formatted' => (string) $product['price_formatted'],
-			'old_price_formatted' => (string) ($product['old_price_formatted'] ?? ''),
-			'has_discount' => !empty($product['has_discount']),
+			'price' => $defaultVariation ? (float) $defaultVariation['price'] : (float) $product['price'],
+			'old_price' => $defaultVariation ? (float) $defaultVariation['old_price'] : (float) ($product['old_price'] ?? 0),
+			'price_formatted' => $defaultVariation ? (string) $defaultVariation['price_formatted'] : (string) $product['price_formatted'],
+			'old_price_formatted' => $defaultVariation ? (string) $defaultVariation['old_price_formatted'] : (string) ($product['old_price_formatted'] ?? ''),
+			'has_discount' => $defaultVariation ? !empty($defaultVariation['has_discount']) : !empty($product['has_discount']),
+			'default_variation' => $defaultVariation ? (int) $defaultVariation['id_variation'] : 0,
 			'in_stock' => !empty($product['in_stock']),
 			'stock' => (float) ($product['stock'] ?? 0),
 			'category_name' => (string) ($product['category_name'] ?? ''),
@@ -489,14 +524,39 @@ class Product
 			'variation_items' => $variationData['items'],
 			'has_options' => !empty($optionData['has_options']),
 			'option_groups' => $optionData['groups'],
+			'has_personalization' => ProductPersonalization::getForStorefront($idProduct) !== [],
 			'sale_unit' => SaleUnit::normalize((string) ($product['sale_unit'] ?? SaleUnit::PIECE)),
 		];
+
+		if (class_exists('PriceVisibility') && PriceVisibility::shouldHide()) {
+			$result['price'] = 0;
+			$result['old_price'] = 0;
+			$result['has_discount'] = false;
+			$result['old_price_formatted'] = '';
+
+			if (is_array($result['variation_items'])) {
+				foreach ($result['variation_items'] as $index => $item) {
+					if (!is_array($item)) {
+						continue;
+					}
+
+					$item['price'] = 0;
+					$item['old_price'] = 0;
+					$result['variation_items'][$index] = $item;
+				}
+			}
+		}
+
+		return $result;
 	}
 
 	public static function enrich(array $row): array
 	{
 		$row['url'] = self::getLink($row);
-		$row['image_url'] = self::getImageUrl(isset($row['id_image']) ? (int) $row['id_image'] : null);
+		$row['image_url'] = self::getImageUrl(
+			isset($row['id_image']) ? (int) $row['id_image'] : null,
+			(string) ($row['product_link'] ?? '')
+		);
 		$row['is_pack'] = self::isPackProduct($row);
 		$row['rating'] = (float) ($row['rating'] ?? 0);
 		$row['review_count'] = (int) ($row['review_count'] ?? 0);
@@ -530,6 +590,7 @@ class Product
 		}
 
 		$row['in_stock'] = self::isInStock($row);
+		$row['price_before_group_discount'] = (float) $row['price'];
 		$row['price'] = class_exists('GroupPricing', false)
 			? GroupPricing::apply((float) $row['price'])
 			: (float) $row['price'];
@@ -554,7 +615,7 @@ class Product
 			}
 		}
 
-		return $row;
+		return PriceVisibility::applyToRow($row);
 	}
 
 	public static function getImages(int $idProduct): array
@@ -568,12 +629,13 @@ class Product
 			return [];
 		}
 
+		$link = (string) DB::getValue('SELECT product_link FROM products WHERE id_product = ? LIMIT 1', [$idProduct]);
 		$images = [];
 
 		foreach ($rows as $row) {
 			$images[] = [
 				'id_image' => (int) $row['id_image'],
-				'url' => self::getImageUrl((int) $row['id_image']),
+				'url' => self::getImageUrl((int) $row['id_image'], $link),
 				'cover' => (int) $row['cover'],
 			];
 		}
@@ -658,6 +720,30 @@ class Product
 		return self::enrichList($rows);
 	}
 
+	public static function getBestSellingList(int $limit = 12, int $offset = 0): array
+	{
+		$sql = 'SELECT p.*, b.brand_name, b.brand_link, c.category_name, c.category_link, i.id_image
+			FROM products p
+			INNER JOIN brands b ON p.id_brand = b.id_brand
+			INNER JOIN categories c ON p.id_category = c.id_category
+			LEFT JOIN images i ON p.id_product = i.id_product AND i.cover = 1
+			INNER JOIN (
+				SELECT d.id_product, SUM(d.qty) AS sold_qty
+				FROM order_detail d
+				INNER JOIN orders o ON o.id_order = d.id_order
+				WHERE o.status IN (?, ?, ?, ?)
+				GROUP BY d.id_product
+				HAVING SUM(d.qty) > 0
+			) sales ON sales.id_product = p.id_product
+			WHERE p.active = 1
+			ORDER BY sales.sold_qty DESC, p.id_product DESC
+			LIMIT ' . max(1, min(48, $limit)) . ' OFFSET ' . max(0, $offset);
+
+		return self::enrichList(DB::execute($sql, [
+			Order::STATUS_PROCESSING, Order::STATUS_SHIPPED, Order::STATUS_DELIVERED, Order::STATUS_PAID,
+		]) ?: []);
+	}
+
 	/** Yorum puanına göre öne çıkan ürünler; yorum yoksa en yeniler */
 	public static function getTopRatedList(int $limit = 8, int $offset = 0): array
 	{
@@ -681,9 +767,10 @@ class Product
 				ORDER BY (COALESCE(rs.review_count, 0) > 0) DESC, rs.avg_rating DESC, rs.review_count DESC, p.id_product DESC
 				LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset;
 
-			$rows = DB::execute($sql) ?: [];
-
-			return self::enrichList($rows);
+			$rows = DB::execute($sql);
+			if (is_array($rows)) {
+				return self::enrichList($rows);
+			}
 		}
 
 		return self::getActiveList(null, $limit, $offset, 'newest');
@@ -1039,7 +1126,10 @@ class Product
 			$row['stock'] = round((float) ($row['stock'] ?? 0), 2);
 			$row['stock_formatted'] = Tools::displayStock($row['stock']);
 			$row['price_formatted'] = Tools::displayPrice((float) $row['price']);
-			$row['image_url'] = self::getImageUrl(isset($row['id_image']) ? (int) $row['id_image'] : null);
+			$row['image_url'] = self::getImageUrl(
+				isset($row['id_image']) ? (int) $row['id_image'] : null,
+				(string) ($row['product_link'] ?? '')
+			);
 			$row['active_label'] = (int) $row['active'] === 1 ? 'Aktif' : 'Pasif';
 			$row['supplier_name'] = (string) ($row['supplier_name'] ?? '');
 			$row['preview_url'] = self::getLink($row);
@@ -1451,6 +1541,10 @@ class Product
 			'active' 			=> $active,
 		];
 
+		if (array_key_exists('variation_discount_mode', $data)) {
+			$row['variation_discount_mode'] = $data['variation_discount_mode'] === 'percentage' ? 'percentage' : 'amount';
+		}
+
 		if ($id > 0 && $existing) {
 			$oldStock = (float) ($existing['stock'] ?? 0);
 			$ok = DB::update('products', $row, 'id_product = :where_id', ['where_id' => $id]);
@@ -1575,6 +1669,8 @@ class Product
 
 	private static function fireUpdatedHook(int $idProduct, bool $isNew): void
 	{
+		ImageWebp::syncProductImageNames($idProduct);
+
 		if (!class_exists('Module', false)) {
 			return;
 		}
@@ -1638,21 +1734,13 @@ class Product
 			return self::fail('Görsel kaydedilemedi');
 		}
 
-		$dest = dirname(__DIR__) . '/img/products/' . (int) $idImage . '.jpg';
-		$dir = dirname($dest);
+		$saved = ImageWebp::writeProductImage((int) $idImage, $binary);
 
-		if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
-			return self::fail('Görsel klasörü oluşturulamadı');
+		if (empty($saved['success'])) {
+			DB::execute('DELETE FROM images WHERE id_image = ?', [(int) $idImage]);
+
+			return self::fail((string) ($saved['message'] ?? 'Görsel kaydedilemedi'));
 		}
-
-		$source = imagecreatefromstring($binary);
-
-		if (!$source) {
-			return self::fail('Görsel işlenemedi');
-		}
-
-		imagejpeg($source, $dest, 88);
-		imagedestroy($source);
 
 		return [
 			'success' => true,
@@ -1805,59 +1893,10 @@ class Product
 			return ['success' => false, 'message' => 'Geçersiz görsel URL'];
 		}
 
-		$scheme = strtolower((string) (parse_url($url, PHP_URL_SCHEME) ?? ''));
-
-		if (!in_array($scheme, ['http', 'https'], true)) {
-			return ['success' => false, 'message' => 'Sadece http/https URL desteklenir'];
-		}
-
-		if (!Security::isSafeOutboundUrl($url)) {
-			return ['success' => false, 'message' => 'Görsel URL güvenlik kontrolünden geçemedi'];
-		}
-
-		if (!function_exists('curl_init')) {
-			return ['success' => false, 'message' => 'cURL eklentisi gerekli'];
-		}
-
-		$ch = curl_init($url);
-		curl_setopt_array($ch, [
-			CURLOPT_RETURNTRANSFER => true,
-			CURLOPT_FOLLOWLOCATION => true,
-			CURLOPT_MAXREDIRS => 3,
-			CURLOPT_CONNECTTIMEOUT => 10,
-			CURLOPT_TIMEOUT => 20,
-			CURLOPT_SSL_VERIFYPEER => true,
-			CURLOPT_USERAGENT => 'FShop-WebAPI/1.0',
-			CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-			CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-		]);
-
-		if (defined('CURLOPT_FOLLOWFUNCTION')) {
-			curl_setopt($ch, CURLOPT_FOLLOWFUNCTION, static function ($curlHandle, $redirectUrl) {
-				return Security::isSafeOutboundUrl((string) $redirectUrl) ? (int) strlen((string) $redirectUrl) : 0;
-			});
-		}
-
-		$binary = curl_exec($ch);
-		$httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-		$finalUrl = (string) curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
-		$curlError = curl_error($ch);
-		curl_close($ch);
-
-		if ($finalUrl !== '' && !Security::isSafeOutboundUrl($finalUrl)) {
-			return ['success' => false, 'message' => 'Görsel URL güvenlik kontrolünden geçemedi'];
-		}
-
-		if ($binary === false || $binary === '') {
-			return ['success' => false, 'message' => $curlError !== '' ? 'Görsel indirilemedi: ' . $curlError : 'Görsel indirilemedi'];
-		}
-
-		if ($httpCode < 200 || $httpCode >= 300) {
-			return ['success' => false, 'message' => 'Görsel indirilemedi (HTTP ' . $httpCode . ')'];
-		}
-
-		if (strlen($binary) > 5 * 1024 * 1024) {
-			return ['success' => false, 'message' => 'Görsel 5 MB sınırını aşıyor'];
+		$download = Security::fetchOutboundUrl($url, 'FShop-WebAPI/1.0', 20, 10, 5 * 1024 * 1024);
+		$binary = $download['body'] ?? '';
+		if ($binary === '') {
+			return ['success' => false, 'message' => $download['message'] ?? 'Görsel indirilemedi'];
 		}
 
 		$info = @getimagesizefromstring($binary);
@@ -2077,6 +2116,10 @@ class Product
 		DB::execute('DELETE FROM product_lang WHERE id_product = ?', [$id]);
 		DB::execute('DELETE FROM products WHERE id_product = ?', [$id]);
 
+		if (class_exists('Module', false)) {
+			Module::runHook('product.deleted', [$id]);
+		}
+
 		return ['success' => true, 'message' => 'Ürün silindi', 'id' => $id];
 	}
 
@@ -2173,9 +2216,9 @@ class Product
 
 		foreach (self::getImages($id) as $image) {
 			$oldId = (int) ($image['id_image'] ?? 0);
-			$srcFile = dirname(__DIR__) . '/img/products/' . $oldId . '.jpg';
+			$srcFile = ImageWebp::resolveProductImagePath($oldId);
 
-			if ($oldId <= 0 || !is_file($srcFile)) {
+			if ($oldId <= 0 || $srcFile === null) {
 				continue;
 			}
 
@@ -2188,7 +2231,8 @@ class Product
 				continue;
 			}
 
-			$destFile = dirname(__DIR__) . '/img/products/' . (int) $newImageId . '.jpg';
+			$ext = strtolower(pathinfo($srcFile, PATHINFO_EXTENSION));
+			$destFile = ImageWebp::productFilePath((int) $newImageId, (string) $newLink, $ext);
 			if (!@copy($srcFile, $destFile)) {
 				DB::execute('DELETE FROM images WHERE id_image = ?', [(int) $newImageId]);
 			}
@@ -2309,13 +2353,9 @@ class Product
 
 		$idProduct = (int) $row['id_product'];
 		$wasCover = (int) $row['cover'] === 1;
-		$file = dirname(__DIR__) . '/img/products/' . $idImage . '.jpg';
-
 		DB::execute('DELETE FROM images WHERE id_image = ?', [$idImage]);
 
-		if (is_file($file)) {
-			@unlink($file);
-		}
+		ImageWebp::unlinkProductImage($idImage);
 
 		if ($wasCover) {
 			$next = DB::getRowSafe('images', 'id_product = ?', [$idProduct]);

@@ -1,0 +1,12 @@
+# FriSay Demo
+
+> FriSay Demo resmi web sitesi.
+
+## Site
+
+- [Ana sayfa](https://fyazilim.com/fshop/)
+- [Site haritası](https://fyazilim.com/fshop/sitemap.xml)
+
+## İçerik
+
+Ürünler, kategoriler ve mağaza bilgileri için site sayfalarını ziyaret edin.

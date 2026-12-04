@@ -1,0 +1,141 @@
+{
+  "label": "Next",
+	"description": "Mavi vurgulu, geniş arama alanlı ve kategori odaklı modern mağaza teması.",
+  "preview": "theme-preview.svg",
+  "options": {
+    "font": {
+      "label": "Yazı tipi",
+      "type": "select",
+      "default": "poppins",
+      "source": "fonts"
+    },
+    "container_width": {
+      "label": "Site genişliği",
+      "type": "select",
+      "default": "1320",
+      "source": "container_widths"
+    },
+    "style": {
+      "label": "Görünüm stili",
+      "type": "select",
+      "default": "default",
+      "options": {
+        "default": "Varsayılan (ek stil dosyası yok)",
+        "style1": "Stil 1",
+        "style2": "Stil 2",
+        "style3": "Stil 3",
+        "style4": "Stil 4"
+      }
+    },
+    "home_slider": {
+      "label": "Ana sayfa slider",
+      "type": "select",
+      "default": "on",
+      "options": {
+        "on": "Açık",
+        "off": "Kapalı"
+      }
+    },
+    "announcement": {
+      "label": "Kayan kampanya yazıları (| ile ayırın, boşsa gizlenir)",
+      "type": "text",
+      "default": ""
+    },
+    "show_featured": {
+      "label": "Yeni sezon kartları",
+      "type": "switch",
+      "default": "1"
+    },
+    "show_categories": {
+      "label": "Kategoriler bölümü",
+      "type": "switch",
+      "default": "1"
+    },
+    "show_products": {
+      "label": "Öne çıkan ürünler bölümü",
+      "type": "switch",
+      "default": "1"
+    },
+    "show_deals": {
+      "label": "Fırsatlar bölümü",
+      "type": "switch",
+      "default": "1"
+    },
+    "title_featured": {
+      "label": "Yeni sezon başlığı",
+      "type": "text",
+      "default": "Yeni Sezon"
+    },
+    "title_categories": {
+      "label": "Kategoriler başlığı",
+      "type": "text",
+      "default": "Kategoriler"
+    },
+    "title_products": {
+      "label": "Ürünler başlığı",
+      "type": "text",
+      "default": "Öne Çıkan Ürünler"
+    },
+    "title_deals": {
+      "label": "Fırsatlar başlığı",
+      "type": "text",
+      "default": "Fırsatlar"
+    },
+    "feature1_image": {
+      "label": "Yeni sezon 1 — görsel adresi",
+      "type": "text",
+      "default": "",
+      "help": "Boşsa kategori veya ürün görseli kullanılır."
+    },
+    "feature1_title": {
+      "label": "Yeni sezon 1 — başlık",
+      "type": "text",
+      "default": ""
+    },
+    "feature1_link": {
+      "label": "Yeni sezon 1 — link",
+      "type": "text",
+      "default": ""
+    },
+    "feature2_image": {
+      "label": "Yeni sezon 2 — görsel adresi",
+      "type": "text",
+      "default": ""
+    },
+    "feature2_title": {
+      "label": "Yeni sezon 2 — başlık",
+      "type": "text",
+      "default": ""
+    },
+    "feature2_link": {
+      "label": "Yeni sezon 2 — link",
+      "type": "text",
+      "default": ""
+    },
+    "feature3_image": {
+      "label": "Yeni sezon 3 — görsel adresi",
+      "type": "text",
+      "default": ""
+    },
+    "feature3_title": {
+      "label": "Yeni sezon 3 — başlık",
+      "type": "text",
+      "default": ""
+    },
+    "feature3_link": {
+      "label": "Yeni sezon 3 — link",
+      "type": "text",
+      "default": ""
+    }
+  },
+  "colors": {},
+  "color_aliases": {
+    "primary": "ms-primary",
+    "primary-hover": "ms-primary-hover",
+    "sm-primary": "ms-primary",
+    "sm-accent": "ms-primary",
+    "sm-bg": "ms-bg",
+    "background": "ms-bg"
+  },
+  "color_extra_css": ""
+}

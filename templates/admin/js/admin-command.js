@@ -29,6 +29,8 @@
 		{ group: 'Settings', label: 'Modules', keywords: 'modul module', url: adminUrl + 'modules', icon: 'blocks' },
 		{ group: 'Settings', label: 'Themes', keywords: 'tema theme', url: adminUrl + 'templates', icon: 'palette' },
 		{ group: 'Settings', label: 'SEO', keywords: 'seo', url: adminUrl + 'seo', icon: 'search' },
+		{ group: 'Settings', label: 'Automatic SEO', keywords: 'otomatik seo meta title description', url: adminUrl + 'auto-seo', icon: 'sparkles' },
+		{ group: 'Settings', label: 'Search engines', keywords: 'arama motoru google yandex bing pinterest search console webmaster', url: adminUrl + 'search-engines', icon: 'globe' },
 		{ group: 'Settings', label: 'Performance', keywords: 'cache performance', url: adminUrl + 'performance', icon: 'zap' },
 		{ group: 'Settings', label: 'Security', keywords: 'guvenlik security session https timeout', url: adminUrl + 'security', icon: 'shield' },
 		{ group: 'Settings', label: 'API', keywords: 'api', url: adminUrl + 'api', icon: 'link-2' },

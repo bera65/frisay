@@ -43,6 +43,7 @@ $orders = MarketplaceAdmin::getMarketplaceOrdersForFilters([
 	'customer_name' => $customerName,
 	'product_query' => $productQuery,
 	'order_status' => $orderStatus,
+	'q' => trim((string) Tools::getValue('q', '')),
 ]);
 
 $root = dirname(__DIR__, 2);

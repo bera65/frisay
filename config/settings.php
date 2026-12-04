@@ -13,6 +13,7 @@
 	}
 
 	Lang::handleSwitchRequest();
+	Lang::applyUrlLanguage();
 
 	if (empty($_SESSION['selectLang'])) {
 		$_SESSION['selectLang'] = Lang::getDefault();
@@ -96,6 +97,11 @@
 
 	$smarty->registerPlugin('modifier', 'translate', 'translate');
 
+	$hideStorePrices = class_exists('PriceVisibility') && PriceVisibility::shouldHide();
+	if ($hideStorePrices) {
+		$smarty->registerFilter('output', ['PriceVisibility', 'scrubHtml']);
+	}
+
 	Module::bootstrap('front');
 	$moduleAssets = Module::getHeadAssets();
 
@@ -142,6 +148,7 @@
 		'minute'			=> date('Ymd'),
 		'year' 				=> date('Y'),
 		'siteName' 			=> Settings::get('SITE_NAME'),
+		'hideStorePrices' 	=> $hideStorePrices,
 		'contactEmail' 		=> Settings::get('CONTACT_EMAIL') ?: '',
 		'contactAddress'	=> Settings::get('CONTACT_ADDRESS') ?: '',
 		'contactPhone' 		=> Settings::get('CONTACT_PHONE') ?: '',
@@ -181,6 +188,9 @@
 		'isLoggedIn'		=> $isLoggedIn,
 		'menuCategories' 	=> $menuCategories,
 		'homeBrands' 		=> Brand::getPublicList(12),
+		'homeBlogUrl' 		=> Module::isEnabled('blog') ? rtrim((string) $domain, '/') . '/blog' : '',
+		'menuShowCategories' => Settings::get('MENU_SHOW_ALL_CATEGORIES') !== '0',
+		'menuShowDeals' => Settings::get('MENU_SHOW_DEALS') !== '0',
 		'favoriteCount' 	=> $favoriteCount,
 		'notificationCount' => $notificationCount,
 		'headerNotifications' => $headerNotifications,
@@ -205,6 +215,7 @@
 		'newsletterApiUrl' 	=> rtrim($domain, '/') . '/api/module.php?m=newsletter&action=subscribe',
 		'themeOptions'		=> $themeOptions,
 		'activeTheme'		=> $theme,
+		'searchEngineHead'	=> class_exists('SearchEngine') ? SearchEngine::headHtml() : '',
 	));
 
 	$smarty->assign([

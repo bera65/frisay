@@ -18,6 +18,11 @@ class BifaturaModule extends ModuleBase
 	public string $version = '1.0.0';
 	public string $description = 'Bifatura ile e-Fatura / e-Arşiv oluşturma, PDF ve gelen kutusu';
 	public string $author = 'FShop';
+	public array $integration = [
+		'category' => 'accounting',
+		'icon' => 'file-text',
+		'capabilities' => ['e-Fatura', 'e-Arşiv', 'PDF fatura'],
+	];
 
 	public array $displayHooks = [
 		'admin_order_detail' => 'Sipariş detayında e-fatura paneli',

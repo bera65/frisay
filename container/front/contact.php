@@ -35,7 +35,7 @@
 				'phone' => (string) Tools::getValue('phone'),
 				'subject' => (string) Tools::getValue('subject'),
 				'message' => (string) Tools::getValue('message'),
-				'website' => (string) Tools::getValue('website'),
+				'fshop_hp' => (string) Tools::getValue('fshop_hp'),
 			];
 
 			$result = Contact::submit($formData);
@@ -66,6 +66,7 @@
 		'contactAddress' => Settings::get('CONTACT_ADDRESS'),
 		'contactCity' => Settings::get('CONTACT_CITY'),
 		'contactCountry' => Settings::get('CONTACT_COUNTRY'),
+		'contactMapUrl' => Contact::mapEmbedUrl(),
 		'openHour' => Settings::get('OPEN_HOUR') ?: '09:00',
 		'closeHour' => Settings::get('CLOSE_HOUR') ?: '18:00',
 		'breadcrumb' => [

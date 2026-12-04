@@ -162,7 +162,7 @@ class ExportExcelService
 	}
 
 	/** @return array{success:bool,message:string} */
-	public static function importPriceStockFromUpload(array $file): array
+	public static function importPriceStockFromUpload(array $file, bool $stockOnly = false): array
 	{
 		if (empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
 			return ['success' => false, 'message' => adminT('Select an Excel file')];
@@ -182,14 +182,14 @@ class ExportExcelService
 			return ['success' => false, 'message' => 'Excel okunamadı: ' . SimpleXLSX::parseError()];
 		}
 
-		return self::importPriceStockFromRows($xlsx->rows());
+		return self::importPriceStockFromRows($xlsx->rows(), $stockOnly);
 	}
 
 	/**
 	 * @param array<int, array<int, mixed>> $rows
 	 * @return array{success:bool,message:string}
 	 */
-	public static function importPriceStockFromRows(array $rows): array
+	public static function importPriceStockFromRows(array $rows, bool $stockOnly = false): array
 	{
 		if (count($rows) < 2) {
 			return ['success' => false, 'message' => adminT('Excel file has no data rows')];
@@ -202,6 +202,12 @@ class ExportExcelService
 		}
 
 		$map = self::buildPriceStockColumnMap($headers);
+		if ($stockOnly) {
+			unset($map['price'], $map['old_price'], $map['cost']);
+			if (!isset($map['stock'])) {
+				return ['success' => false, 'message' => adminT('Stock column was not found')];
+			}
+		}
 
 		if (!isset($map['price']) && !isset($map['old_price']) && !isset($map['stock']) && !isset($map['cost'])) {
 			return ['success' => false, 'message' => adminT('Price, cost or stock column was not found')];
@@ -330,6 +336,119 @@ class ExportExcelService
 		header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 		SimpleXLSXGen::fromArray($books)->downloadAs($name);
 		exit;
+	}
+
+	public static function exportCustomers(string $query = ''): void
+	{
+		self::loadXlsxLibs();
+
+		$query = trim($query);
+		$total = Customer::countAdmin($query);
+		$rows = Customer::getAdminList($query, max(1, $total), 0);
+		$books = [[
+			'<b>Customer ID</b>',
+			'<b>Full name</b>',
+			'<b>Phone</b>',
+			'<b>Email</b>',
+			'<b>Active</b>',
+			'<b>Orders</b>',
+			'<b>Total</b>',
+			'<b>Registered</b>',
+		]];
+
+		foreach ($rows as $row) {
+			$books[] = [
+				(int) ($row['id_user'] ?? 0),
+				(string) ($row['user_full_name'] ?? ''),
+				(string) ($row['phone'] ?? ''),
+				(string) ($row['email'] ?? ''),
+				(int) ($row['active'] ?? 0),
+				(int) ($row['order_count'] ?? 0),
+				(float) ($row['order_total'] ?? 0),
+				(string) ($row['date_add'] ?? ''),
+			];
+		}
+
+		$name = 'customer-list.xlsx';
+		header('Content-Disposition: attachment; filename="' . $name . '"');
+		header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+		SimpleXLSXGen::fromArray($books)->downloadAs($name);
+		exit;
+	}
+
+	public static function importCustomersFromUpload(array $file): array
+	{
+		if (empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+			return ['success' => false, 'message' => adminT('Select an Excel file')];
+		}
+
+		$ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+
+		if ($ext !== 'xlsx') {
+			return ['success' => false, 'message' => adminT('Only .xlsx files are allowed')];
+		}
+
+		self::loadXlsxLibs();
+		$xlsx = SimpleXLSX::parse($file['tmp_name']);
+
+		if (!$xlsx) {
+			return ['success' => false, 'message' => 'Excel okunamadı: ' . SimpleXLSX::parseError()];
+		}
+
+		$rows = $xlsx->rows();
+
+		if ($rows === [] || !isset($rows[0]) || !is_array($rows[0])) {
+			return ['success' => false, 'message' => adminT('Excel file is empty')];
+		}
+
+		$map = [];
+
+		foreach ($rows[0] as $index => $header) {
+			$key = self::customerHeaderKey(self::normalizeHeader($header));
+
+			if ($key !== '' && !isset($map[$key])) {
+				$map[$key] = (int) $index;
+			}
+		}
+
+		if (!isset($map['name']) && !isset($map['phone']) && !isset($map['id'])) {
+			return ['success' => false, 'message' => adminT('Customer name, phone or ID column was not found')];
+		}
+
+		$created = 0;
+		$updated = 0;
+		$errors = [];
+
+		for ($i = 1, $count = count($rows); $i < $count; $i++) {
+			if (!is_array($rows[$i]) || self::isRowEmpty($rows[$i])) {
+				continue;
+			}
+
+			$result = self::importCustomerRow($rows[$i], $map, $i + 1);
+
+			if (empty($result['success'])) {
+				$errors[] = (string) ($result['message'] ?? ('Satır ' . ($i + 1)));
+				continue;
+			}
+
+			if (!empty($result['created'])) {
+				$created++;
+			} else {
+				$updated++;
+			}
+		}
+
+		if ($created === 0 && $updated === 0 && $errors !== []) {
+			return ['success' => false, 'message' => implode(' ', array_slice($errors, 0, 3))];
+		}
+
+		$message = $created . ' ' . adminT('customers created') . ', ' . $updated . ' ' . adminT('customers updated');
+
+		if ($errors !== []) {
+			$message .= '. ' . adminT('Errors') . ': ' . implode('; ', array_slice($errors, 0, 5));
+		}
+
+		return ['success' => true, 'message' => $message];
 	}
 
 	public static function setFlash(string $message, string $type = 'success'): void
@@ -685,6 +804,134 @@ class ExportExcelService
 		$header = preg_replace('/\s+/', ' ', $header);
 
 		return $header ?? '';
+	}
+
+	private static function customerHeaderKey(string $header): string
+	{
+		$map = [
+			'customer id' => 'id',
+			'id' => 'id',
+			'müşteri id' => 'id',
+			'musteri id' => 'id',
+			'full name' => 'name',
+			'name' => 'name',
+			'ad soyad' => 'name',
+			'phone' => 'phone',
+			'telefon' => 'phone',
+			'email' => 'email',
+			'e-posta' => 'email',
+			'eposta' => 'email',
+			'e posta' => 'email',
+			'active' => 'active',
+			'durum' => 'active',
+			'status' => 'active',
+			'aktif' => 'active',
+		];
+
+		return $map[$header] ?? '';
+	}
+
+	/** @param array<int, mixed> $row @param array<string, int> $map @return array<string, mixed> */
+	private static function importCustomerRow(array $row, array $map, int $lineNo): array
+	{
+		$cell = static function (string $key) use ($row, $map): string {
+			if (!isset($map[$key])) {
+				return '';
+			}
+
+			$value = $row[$map[$key]] ?? '';
+
+			if (is_int($value)) {
+				return (string) $value;
+			}
+
+			if (is_float($value)) {
+				return sprintf('%.0f', $value);
+			}
+
+			return trim((string) $value);
+		};
+
+		$id = (int) $cell('id');
+		$name = $cell('name');
+		$phone = $cell('phone');
+		$email = strtolower($cell('email'));
+		$activeRaw = isset($map['active']) ? $cell('active') : '';
+		$user = null;
+
+		if ($id > 0) {
+			$user = DB::getRowSafe('users', 'id_user = ?', [$id]);
+		}
+
+		if (!$user && $phone !== '') {
+			$phoneKey = Customer::normalizePhone($phone);
+			$found = (int) DB::getValue('SELECT id_user FROM users WHERE phone = ? LIMIT 1', [$phoneKey]);
+
+			if ($found > 0) {
+				$user = DB::getRowSafe('users', 'id_user = ?', [$found]);
+			}
+		}
+
+		if (!$user && $email !== '') {
+			$found = (int) DB::getValue('SELECT id_user FROM users WHERE email = ? LIMIT 1', [$email]);
+
+			if ($found > 0) {
+				$user = DB::getRowSafe('users', 'id_user = ?', [$found]);
+			}
+		}
+
+		$active = self::customerActiveFlag($activeRaw);
+
+		if ($user) {
+			$result = Customer::updateByAdmin(
+				(int) $user['id_user'],
+				$name !== '' ? $name : (string) ($user['user_full_name'] ?? ''),
+				$phone !== '' ? $phone : (string) ($user['phone'] ?? ''),
+				$email !== '' ? $email : (string) ($user['email'] ?? ''),
+				(int) ($user['id_group'] ?? 0)
+			);
+
+			if (empty($result['success'])) {
+				return ['success' => false, 'message' => adminT('Row') . ' ' . $lineNo . ': ' . (string) ($result['message'] ?? '')];
+			}
+
+			if ($active !== null) {
+				Customer::setActive((int) $user['id_user'], $active === 1);
+			}
+
+			return ['success' => true, 'created' => false];
+		}
+
+		$result = Customer::createByAdmin($name, $phone, $email);
+
+		if (empty($result['success'])) {
+			return ['success' => false, 'message' => adminT('Row') . ' ' . $lineNo . ': ' . (string) ($result['message'] ?? '')];
+		}
+
+		if ($active === 0 && !empty($result['id_user'])) {
+			Customer::setActive((int) $result['id_user'], false);
+		}
+
+		return ['success' => true, 'created' => true];
+	}
+
+	private static function customerActiveFlag(string $value): ?int
+	{
+		$value = strtolower(trim($value));
+
+		if ($value === '') {
+			return null;
+		}
+
+		if (in_array($value, ['1', 'evet', 'yes', 'aktif', 'active', 'true'], true)) {
+			return 1;
+		}
+
+		if (in_array($value, ['0', 'hayir', 'hayır', 'no', 'pasif', 'inactive', 'false'], true)) {
+			return 0;
+		}
+
+		return null;
 	}
 
 	private static function isRowEmpty(array $row): bool

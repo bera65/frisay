@@ -287,7 +287,7 @@ class SecuritySettings
 
 		$items[] = !$debug
 			? self::checkItem('ok', 'Debug mode', 'Error display is off.')
-			: self::checkItem('warn', 'Debug mode', 'Debug is on. Turn it off from Performance on a live store.', Admin::url('performance'));
+			: self::checkItem('warn', 'Debug mode', 'Debug is on. Turn it off from Settings on a live store.', Admin::url('settings?tab=debug'));
 
 		$items[] = !is_dir($installDir)
 			? self::checkItem('ok', 'Installer', 'The install folder is not present.')

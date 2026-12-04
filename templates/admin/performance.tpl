@@ -131,33 +131,6 @@
 			</div>
 		</div>
 
-		<div class="col-12">
-			<div class="admin-panel p-3">
-				<h3 class="h6 mb-3">{'Debugging'|adminT}</h3>
-
-				<div class="row g-3 align-items-end">
-					<div class="col-md-6">
-						<label class="form-label small" for="perf_debug_mode">{'Error display'|adminT}</label>
-						<select class="form-select" id="perf_debug_mode" name="perf_debug_mode">
-							<option value="env"{if $perfDebugMode == 'env'} selected{/if}>{'Use env.php setting (currently:'|adminT} {if $perfEnvDebug}{'on'|adminT}{else}{'off'|adminT}{/if})</option>
-							<option value="1"{if $perfDebugMode == '1'} selected{/if}>{'On — PHP errors on screen'|adminT}</option>
-							<option value="0"{if $perfDebugMode == '0'} selected{/if}>{'Off — errors hidden, written to log file'|adminT}</option>
-						</select>
-					</div>
-					<div class="col-md-6">
-						<p class="small text-muted mb-0">
-							{'Current status:'|adminT}
-							{if $perfDebugActive}
-							<span class="badge text-bg-warning">{'Debugging enabled'|adminT}</span>
-							{else}
-							<span class="badge text-bg-success">{'Production mode'|adminT}</span>
-							{/if}
-							— Log: <code>logs/php-error.log</code>
-						</p>
-					</div>
-				</div>
-			</div>
-		</div>
 	</div>
 
 	<button type="submit" class="btn btn-dark mt-4">{'Save settings'|adminT}</button>

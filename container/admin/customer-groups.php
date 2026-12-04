@@ -56,8 +56,18 @@ if (Tools::isSubmit('groupAction')) {
 	}
 }
 
+$searchQuery = $_GET['q'] ?? '';
+$searchQuery = is_string($searchQuery) ? trim($searchQuery) : '';
+$groups = CustomerGroup::getAdminList();
+if ($searchQuery !== '') {
+	$groups = array_filter($groups, static function (array $group) use ($searchQuery): bool {
+		return mb_stripos($group['name'], $searchQuery, 0, 'UTF-8') !== false;
+	});
+}
+
 $smarty->assign([
-	'groups' => CustomerGroup::getAdminList(),
+	'groups' => $groups,
+	'searchQuery' => $searchQuery,
 	'flash' => $flash,
 	'flashType' => $flashType,
 ]);

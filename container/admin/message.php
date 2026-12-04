@@ -9,6 +9,25 @@
 	$flashType = $flash !== '' ? 'success' : 'info';
 	$replyToId = (int) Tools::getValue('reply_to');
 
+	if (Tools::isSubmit('deleteConversation')) {
+		$postToken = (string) Tools::getValue('token');
+
+		if (!hash_equals((string) $adminToken, $postToken)) {
+			$flash = adminT('Invalid request');
+			$flashType = 'danger';
+		} else {
+			$result = Contact::deleteAdminConversation($idOrder, $id);
+
+			if (!empty($result['success'])) {
+				header('Location: ' . Admin::url('messages') . '?deleted=1');
+				exit;
+			}
+
+			$flash = (string) ($result['message'] ?? '');
+			$flashType = 'danger';
+		}
+	}
+
 	if (Tools::isSubmit('replyMessage')) {
 		$postToken = (string) Tools::getValue('token');
 

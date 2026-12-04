@@ -67,27 +67,12 @@ if (is_string($variantsRaw) && $variantsRaw !== '') {
 	$meta['variants'] = $variantsRaw;
 }
 
-if ($platform === 'prestashop') {
-	$result = Prestashop\ProductSyncService::sendProduct($idProduct);
-	$mapping = $result['mapping'] ?? Prestashop\ProductSyncService::findMapping($idProduct);
-} elseif ($platform === 'frisay') {
-	$result = Frisay\ProductSyncService::sendProduct($idProduct);
-	$mapping = $result['mapping'] ?? Frisay\ProductSyncService::findMapping($idProduct);
-} elseif ($platform === 'hepsiburada') {
-	$result = Hepsiburada\ProductSyncService::sync($idProduct, $meta);
-	$mapping = $result['mapping'] ?? Hepsiburada\ProductSyncService::findMapping($idProduct);
-} elseif ($platform === 'n11') {
-	$result = N11\ProductSyncService::sync($idProduct, $meta);
-	$mapping = $result['mapping'] ?? N11\ProductSyncService::findMapping($idProduct);
-} else {
-	$result = Trendyol\ProductSyncService::sync($idProduct, $meta);
-	$mapping = $result['mapping'] ?? Trendyol\ProductSyncService::findMapping($idProduct);
-}
+$result = Marketplace::runProductAction($platform, 'sync', $idProduct, [$meta]);
 
 echo json_encode([
 	'success' => $result['ok'],
 	'message' => $result['message'],
-	'mapping' => $mapping,
+	'mapping' => $result['mapping'] ?? null,
 	'platform' => $platform,
 ], JSON_UNESCAPED_UNICODE);
 exit;

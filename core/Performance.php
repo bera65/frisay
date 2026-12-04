@@ -68,19 +68,28 @@ class Performance
 		Settings::set(self::KEY_PAGE_CACHE_TTL, (string) $ttl);
 
 		if (array_key_exists('perf_debug_mode', $input)) {
-			$debugMode = (string) $input['perf_debug_mode'];
-
-			if ($debugMode === 'env') {
-				Settings::set(self::KEY_DEBUG, '');
-			} else {
-				Settings::set(self::KEY_DEBUG, $debugMode === '1' ? '1' : '0');
-			}
+			self::saveDebugMode((string) $input['perf_debug_mode']);
 		}
 
 		App::configureErrors();
 		self::clearCssBundleCache();
 
 		return ['success' => true, 'message' => self::t('Performance settings have been saved')];
+	}
+
+	/** @return array{success: bool, message: string} */
+	public static function saveDebugMode(string $mode): array
+	{
+		$mode = trim($mode);
+
+		if (!in_array($mode, ['env', '0', '1'], true)) {
+			$mode = 'env';
+		}
+
+		Settings::set(self::KEY_DEBUG, $mode === 'env' ? '' : $mode);
+		App::configureErrors();
+
+		return ['success' => true, 'message' => self::t('Debug settings have been saved')];
 	}
 
 	public static function isCacheEnabled(): bool
@@ -221,13 +230,30 @@ class Performance
 			'default' => [
 				'colors.css',
 				'custom.css',
+				'theme.css',
+			],
+			'next' => [
+				'colors.css',
+				'custom.css',
 				'style.css',
-				'shopmore.css',
 				'pages.css',
-				'hub.css',
 				'account-orders.css',
+				'account-hub.css',
+				'auth.css',
 				'notifications.css',
 				'cart-modal.css',
+				'shopmore.css',
+			],
+			'default2' => [
+				'colors.css',
+				'custom.css',
+				'theme.css',
+			],
+			'default3' => [
+				'colors.css',
+				'custom.css',
+				'theme.css',
+				'd3.css',
 			],
 			'dress' => [
 				'colors.css',
@@ -285,6 +311,11 @@ class Performance
 
 		if ($theme === 'healt') {
 			$files[] = 'healt.css';
+		}
+
+		if ($theme === 'next') {
+			$files[] = 'modernstore.css';
+			$files[] = 'bella.css';
 		}
 
 		$cssDir = self::rootPath() . '/templates/' . $theme . '/css/';
@@ -453,8 +484,12 @@ class Performance
 		return true;
 	}
 
-	public static function finishPageCacheBuffer(string $html): string
+	public static function finishPageCacheBuffer(string $html, int $phase = 0): string
 	{
+		if (($phase & PHP_OUTPUT_HANDLER_CLEAN) !== 0 || http_response_code() >= 500) {
+			return $html;
+		}
+
 		$file = self::getPageCacheFile();
 
 		if ($file !== null) {
@@ -562,6 +597,11 @@ class Performance
 		$html = preg_replace('/>\s+</', '><', $html) ?? $html;
 
 		return strtr($html, $preserved);
+	}
+
+	public static function clearPageCache(): void
+	{
+		self::clearDirectory(self::pageCacheRoot());
 	}
 
 	/** @return array{success: bool, message: string, stats?: array<string, mixed>} */

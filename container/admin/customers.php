@@ -31,6 +31,17 @@
 		}
 	}
 
+	if ((int) Tools::getValue('deleted') === 1 && $flash === '') {
+		$flash = adminT('Customer account deleted');
+	}
+
+	$excelFlash = class_exists('ExportExcelService', false) ? ExportExcelService::consumeFlash() : null;
+
+	if (is_array($excelFlash) && ($excelFlash['message'] ?? '') !== '') {
+		$flash = (string) $excelFlash['message'];
+		$flashType = ($excelFlash['type'] ?? '') === 'danger' ? 'danger' : 'success';
+	}
+
 	$total = Customer::countAdmin($query);
 	$queryParams = $query !== '' ? ['q' => $query] : [];
 	$pagination = Pagination::build($total, $currentPage, $perPage, Admin::url('customers'), $queryParams);

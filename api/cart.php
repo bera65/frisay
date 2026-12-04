@@ -47,6 +47,10 @@ if ($width > 0 && $length > 0) {
 
 switch ($action) {
 	case 'add':
+		if (class_exists('PriceVisibility') && PriceVisibility::shouldHide()) {
+			echo json_encode(['success' => false, 'message' => ''], JSON_UNESCAPED_UNICODE);
+			break;
+		}
 		$personalizationValues = Tools::getValue('personalizations', []);
 		if (is_string($personalizationValues)) {
 			$personalizationValues = json_decode($personalizationValues, true) ?: [];

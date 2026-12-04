@@ -39,6 +39,7 @@ class ProductPersonalization
 				'label' => (string) $field['field_label'],
 				'type' => (string) $field['field_type'],
 				'required' => (int) $field['required'] === 1,
+				'min_date' => self::isDeliveryDate($field) ? date('Y-m-d') : '',
 			];
 		}, self::getByProduct($idProduct));
 	}
@@ -123,12 +124,21 @@ class ProductPersonalization
 				if (!$date || $date->format('Y-m-d') !== $value) {
 					return ['success' => false, 'message' => $label . ' için geçerli bir tarih seçin'];
 				}
+				if (self::isDeliveryDate($field) && $value < date('Y-m-d')) {
+					return ['success' => false, 'message' => $label . ' için bugün veya ileri bir tarih seçin'];
+				}
 			} elseif ($type === 'image' && strpos($value, 'img/personalizations/') !== 0) {
 				return ['success' => false, 'message' => $label . ' görselini yeniden yükleyin'];
 			}
 			$out[] = ['label' => $label, 'type' => $type, 'value' => $value];
 		}
 		return ['success' => true, 'values' => $out];
+	}
+
+	private static function isDeliveryDate(array $field): bool
+	{
+		return ($field['field_type'] ?? '') === 'date'
+			&& in_array(mb_strtolower(trim((string) ($field['field_label'] ?? '')), 'UTF-8'), ['teslimat tarihi', 'teslimat günü', 'delivery date'], true);
 	}
 
 	private static function storeImage(array $files, int $fieldId): array

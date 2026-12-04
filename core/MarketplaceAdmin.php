@@ -15,8 +15,21 @@ class MarketplaceAdmin
 			$filter = 'all';
 		}
 
+		$catalogFilters = [
+			'stock_code' => trim((string) Tools::getValue('stock_code', '')),
+			'category' => max(0, (int) Tools::getValue('category', 0)),
+			'brand' => max(0, (int) Tools::getValue('brand', 0)),
+			'active' => (string) Tools::getValue('active', '-1'),
+		];
+		if (!in_array($catalogFilters['active'], ['0', '1'], true)) {
+			$catalogFilters['active'] = '-1';
+		}
+
 		$perPage = 20;
-		$total = Trendyol\ProductSyncService::countMarketplaceCatalog($query, $filter);
+		[$where, $params] = Marketplace::catalogCriteria($query, $filter, $catalogFilters);
+		$joins = ' FROM products p INNER JOIN brands b ON p.id_brand = b.id_brand
+			INNER JOIN categories c ON p.id_category = c.id_category';
+		$total = (int) DB::getValue('SELECT COUNT(*)' . $joins . $where, $params);
 		$pagination = Pagination::build(
 			$total,
 			$currentPage,
@@ -25,23 +38,19 @@ class MarketplaceAdmin
 			array_filter([
 				'q' => $query !== '' ? $query : null,
 				'filter' => $filter !== 'all' ? $filter : null,
+				'stock_code' => $catalogFilters['stock_code'],
+				'category' => $catalogFilters['category'] ?: null,
+				'brand' => $catalogFilters['brand'] ?: null,
+				'active' => $catalogFilters['active'] !== '-1' ? $catalogFilters['active'] : null,
 			], static fn($v) => $v !== null && $v !== '')
 		);
 
-		$rows = Trendyol\ProductSyncService::getMarketplaceCatalog($query, $filter, $perPage, $pagination['offset']);
+		$rows = DB::execute('SELECT p.*, b.brand_name, c.category_name, i.id_image' . $joins
+			. ' LEFT JOIN images i ON p.id_product = i.id_product AND i.cover = 1'
+			. $where . ' ORDER BY p.stock DESC, p.id_product DESC LIMIT ' . $perPage . ' OFFSET ' . (int) $pagination['offset'], $params) ?: [];
 		$catalogProducts = [];
-
 		foreach ($rows as $row) {
-			$idProduct = (int) ($row['id_product'] ?? 0);
-			$row = Marketplace::enrichCatalogRow($row);
-			$catalogProducts[] = [
-				'row' => $row,
-				'panel_html' => Marketplace::renderProductPanelHtml($idProduct, 'trendyol'),
-				'panel_html_hb' => Marketplace::renderProductPanelHtml($idProduct, 'hepsiburada'),
-				'panel_html_n11' => Marketplace::renderProductPanelHtml($idProduct, 'n11'),
-				'panel_html_ps' => Marketplace::renderProductPanelHtml($idProduct, 'prestashop'),
-				'panel_html_frisay' => Marketplace::renderProductPanelHtml($idProduct, 'frisay'),
-			];
+			$catalogProducts[] = ['row' => Marketplace::enrichCatalogRow($row)];
 		}
 
 		$urls = Marketplace::urls();
@@ -51,6 +60,7 @@ class MarketplaceAdmin
 			'catalogProducts' => $catalogProducts,
 			'searchQuery' => $query,
 			'linkFilter' => $filter,
+			'catalogFilters' => $catalogFilters,
 			'pagination' => $pagination,
 			'marketplaceAdminAssets' => Marketplace::adminAssets(),
 			'marketplacePage' => 'products',
@@ -79,6 +89,7 @@ class MarketplaceAdmin
 		$orderNumber = trim((string) Tools::getValue('order_number', ''));
 		$customerName = trim((string) Tools::getValue('customer_name', ''));
 		$productQuery = trim((string) Tools::getValue('product_query', ''));
+		$search = trim((string) Tools::getValue('q', ''));
 		$orderStatus = trim((string) Tools::getValue('order_status', 'all'));
 
 		if (!Marketplace::isValidOrderPlatformFilter($platform)) {
@@ -95,13 +106,21 @@ class MarketplaceAdmin
 			'order_number' => $orderNumber,
 			'customer_name' => $customerName,
 			'product_query' => $productQuery,
-			'order_status' => $orderStatus,
-		]);
+			'q' => $search,
+		], true);
 
-		$syncPlatform = $platform;
+		$statusCounts = ['all' => count($orders)] + array_count_values(array_column($orders, 'status_tone'));
+		if ($orderStatus !== 'all') {
+			$orders = array_values(array_filter($orders, static function (array $order) use ($orderStatus): bool {
+				return $order['status_tone'] === $orderStatus;
+			}));
+		}
 
 		$currentPage = max(1, (int) Tools::getValue('page', 1));
-		$perPage = 25;
+		$perPage = (int) Tools::getValue('per_page', 50);
+		if (!in_array($perPage, [25, 50, 100], true)) {
+			$perPage = 50;
+		}
 		$totalOrders = count($orders);
 		$pagination = Pagination::build(
 			$totalOrders,
@@ -116,11 +135,21 @@ class MarketplaceAdmin
 				'customer_name' => $customerName !== '' ? $customerName : null,
 				'product_query' => $productQuery !== '' ? $productQuery : null,
 				'order_status' => $orderStatus !== 'all' ? $orderStatus : null,
+				'q' => $search,
+				'per_page' => $perPage !== 50 ? $perPage : null,
 			], static function ($v) {
 				return $v !== null && $v !== '';
 			})
 		);
 		$orders = array_slice($orders, (int) $pagination['offset'], $perPage);
+		foreach ($orders as &$order) {
+			$profit = self::calculateStoredOrderProfit($order['profit_source'], $order['platform']);
+			unset($order['profit_source']);
+			$order['net_profit'] = $profit['net'];
+			$order['net_profit_formatted'] = number_format($profit['net'], 2, ',', '.') . ' TL';
+			$order['net_profit_estimated'] = $profit['missing'] !== [];
+		}
+		unset($order);
 
 		$smarty->assign(array_merge(Marketplace::urls(), [
 			'flash' => $flash,
@@ -132,7 +161,14 @@ class MarketplaceAdmin
 			'marketplaceOrders' => $orders,
 			'pagination' => $pagination,
 			'marketplaceOrderPlatform' => $platform,
-			'marketplaceOrderSyncPlatform' => $syncPlatform,
+			'marketplaceOrderSearch' => $search,
+			'marketplaceOrderStatusCounts' => $statusCounts,
+			'marketplaceOrderDateLabel' => $startDate === '' && $endDate === '' ? 'Tüm tarihler'
+				: (($startDate !== '' ? $startDate : '…') . ' – ' . ($endDate !== '' ? $endDate : '…')),
+			'marketplaceOrderStatuses' => [
+				'all' => 'Tümü', 'pending' => 'Hazırlanıyor', 'navy' => 'Kargolanacak',
+				'success' => 'Kargoda', 'done' => 'Teslim edildi', 'danger' => 'İptal ve iade',
+			],
 			'marketplaceOrderStartDate' => $startDate,
 			'marketplaceOrderEndDate' => $endDate,
 			'marketplaceOrderFilterOrderNumber' => $orderNumber,
@@ -142,6 +178,7 @@ class MarketplaceAdmin
 			'marketplaceAdminAssets' => ['css' => [], 'js' => []],
 			'marketplacePage' => 'orders',
 			'marketplacePlatforms' => Marketplace::platformList(),
+			'orderCalcUrl' => Admin::url('order-calc'),
 		]));
 
 		AdminPage::add('marketplace-orders', 'Pazaryeri — Siparişler');
@@ -155,7 +192,7 @@ class MarketplaceAdmin
 		$platform = trim((string) Tools::getValue('marketplace_platform', Tools::getValue('platform', 'all')));
 		$statusFilter = trim((string) Tools::getValue('question_status', 'all'));
 
-		if (!in_array($platform, ['all', 'trendyol', 'hepsiburada', 'n11'], true)) {
+		if ($platform !== 'all' && !isset(Marketplace::questionPlatforms()[$platform])) {
 			$platform = 'all';
 		}
 
@@ -190,6 +227,7 @@ class MarketplaceAdmin
 			'hbConfigured' => Marketplace::isPlatformConfigured('hepsiburada'),
 			'n11Configured' => Marketplace::isPlatformConfigured('n11'),
 			'marketplaceQuestions' => $questions,
+			'marketplaceQuestionPlatforms' => Marketplace::questionPlatforms(),
 			'marketplaceQuestionPlatform' => $platform,
 			'marketplaceQuestionStatus' => $statusFilter,
 			'pagination' => $pagination,
@@ -207,9 +245,12 @@ class MarketplaceAdmin
 		$flash = Marketplace::handleAdminPosts($GLOBALS['adminToken'] ?? '');
 		$platform = trim((string) Tools::getValue('platform', $defaultPlatform));
 
-		if (!isset(Marketplace::PLATFORMS[$platform])) {
-			$platform = 'trendyol';
+		$platforms = Marketplace::platforms();
+		if (!isset($platforms[$platform])) {
+			$platform = array_key_first($platforms) ?? '';
 		}
+
+		$provider = Marketplace::provider($platform);
 
 		$assign = array_merge(Marketplace::urls(), [
 			'flash' => $flash,
@@ -223,34 +264,252 @@ class MarketplaceAdmin
 			'ftConfigured' => Marketplace::isPlatformConfigured('fiyattrend'),
 		]);
 
-		if ($platform === 'trendyol' && Marketplace::isPlatformActive('trendyol')) {
-			$assign = array_merge($assign, Trendyol\TrendyolAdminPages::settingsVars(), [
-				'tyConfigured' => Marketplace::isTrendyolConfigured(),
-				'settingsUrl' => Marketplace::settingsUrl('trendyol'),
-			]);
-		} elseif ($platform === 'hepsiburada' && Marketplace::isPlatformActive('hepsiburada')) {
-			$assign = array_merge($assign, Hepsiburada\HepsiburadaAdminPages::settingsVars(), [
-				'settingsUrl' => Marketplace::settingsUrl('hepsiburada'),
-			]);
-		} elseif ($platform === 'n11' && Marketplace::isPlatformActive('n11')) {
-			$assign = array_merge($assign, N11\N11AdminPages::settingsVars(), [
-				'settingsUrl' => Marketplace::settingsUrl('n11'),
-			]);
-		} elseif ($platform === 'prestashop' && Marketplace::isPlatformActive('prestashop')) {
-			$assign = array_merge($assign, Prestashop\PrestashopAdminPages::settingsVars(), [
-				'settingsUrl' => Marketplace::settingsUrl('prestashop'),
-			]);
-		} elseif ($platform === 'frisay' && Marketplace::isPlatformActive('frisay')) {
-			$assign = array_merge($assign, Frisay\FrisayAdminPages::settingsVars(), [
-				'settingsUrl' => Marketplace::settingsUrl('frisay'),
-			]);
-		} elseif ($platform === 'fiyattrend') {
-			$assign['settingsUrl'] = Marketplace::settingsUrl('fiyattrend');
+		$assign['tyConfigured'] = Marketplace::isTrendyolConfigured();
+		$assign['marketplaceSettingsHtml'] = $provider !== null ? $provider->renderMarketplaceSettingsHtml($assign) : null;
+		if ($provider !== null && $assign['marketplaceSettingsHtml'] === null) {
+			header('Location: ' . $provider->getMarketplaceSettingsUrl(), true, 302);
+			return;
+		}
+
+		if ($provider !== null) {
+			$assign += self::profitSettingsVars($platform, $GLOBALS['adminToken'] ?? '');
 		}
 
 		$smarty->assign($assign);
 
 		AdminPage::add('marketplace-settings', 'Pazaryeri — Ayarlar');
+	}
+
+	public static function profitSettingsVars(string $platform, string $adminToken): array
+	{
+		$keys = self::profitSettingsKeys($platform);
+		$hasFeeType = isset($keys['feeType']);
+		$feeType = $hasFeeType && Settings::get($keys['feeType']) === 'percent' ? 'percent' : 'fixed';
+		$fields = [
+			'fee' => [$hasFeeType ? 'İşlem ücreti' : 'İşlem ücreti (TL / sipariş)', 0, null],
+			'withholding' => ['Stopaj (%)', self::profitSetting('MARKETPLACE_WITHHOLDING_RATE', 1), 100],
+			'commission' => ['Varsayılan komisyon (%)', null, 100],
+			'shipping' => ['Varsayılan kargo maliyeti (TL)', null, null],
+		];
+		$flash = '';
+		$saved = false;
+
+		if (isset($_POST['saveMarketplaceProfit'])) {
+			$token = $_POST['token'] ?? null;
+			$postedType = $hasFeeType ? ($_POST['feeType'] ?? null) : 'fixed';
+			$values = [];
+			foreach ($fields as $key => [$label, $default, $max]) {
+				$value = $_POST[$key] ?? null;
+				$value = is_string($value) ? str_replace(',', '.', trim($value)) : null;
+				if ($key === 'fee' && $postedType === 'percent') {
+					$max = 100;
+				}
+				if ($value === '' && $default === null) {
+					$values[$key] = '';
+				} elseif ($value !== null && preg_match('/^\d+(?:\.\d{1,4})?$/D', $value)
+					&& (float) $value <= ($max ?? 999999999)) {
+					$values[$key] = $value;
+				}
+			}
+
+			if ($adminToken === '' || !is_string($token) || !hash_equals($adminToken, $token)) {
+				$flash = 'Geçersiz istek.';
+			} elseif (count($values) !== count($fields) || !in_array($postedType, ['fixed', 'percent'], true)) {
+				$flash = 'Kârlılık ayarlarına geçerli tutar ve oranlar girin.';
+			} else {
+				if ($hasFeeType) {
+					$values['feeType'] = $postedType;
+				}
+				$saved = true;
+				foreach ($values as $key => $value) {
+					$saved = Settings::set($keys[$key], $value) && $saved;
+				}
+				$flash = $saved ? 'Kârlılık ayarları kaydedildi.' : 'Kârlılık ayarları kaydedilemedi.';
+				$feeType = $hasFeeType && Settings::get($keys['feeType']) === 'percent' ? 'percent' : 'fixed';
+			}
+		}
+
+		foreach ($fields as $key => [$label, $default]) {
+			$fields[$key] = ['label' => $label, 'value' => self::profitSetting($keys[$key], $default)];
+		}
+
+		return [
+			'profitSettings' => $fields,
+			'profitHasFeeType' => $hasFeeType,
+			'profitFeeType' => $feeType,
+			'profitSettingsFlash' => $flash,
+			'profitSettingsSaved' => $saved,
+		];
+	}
+
+	private static function profitSettingsKeys(string $platform): array
+	{
+		$prefix = 'MARKETPLACE_' . strtoupper($platform) . '_';
+
+		$keys = [
+			'fee' => $prefix . 'ORDER_FEE',
+			'commission' => $prefix . 'COMMISSION_RATE',
+			'shipping' => $prefix . 'SHIPPING_COST',
+			'withholding' => 'MARKETPLACE_WITHHOLDING_RATE',
+		];
+		if (in_array($platform, ['hepsiburada', 'trendyol', 'n11'], true)) {
+			$keys['feeType'] = $prefix . 'ORDER_FEE_TYPE';
+			$keys['withholding'] = $prefix . 'WITHHOLDING_RATE';
+		}
+
+		return $keys;
+	}
+
+	private static function profitSetting(string $key, ?float $default): ?float
+	{
+		$value = Settings::get($key);
+
+		return is_numeric($value) ? (float) $value : $default;
+	}
+
+	public static function getProfitRates(string $platform): array
+	{
+		$keys = self::profitSettingsKeys($platform);
+
+		return [
+			'fee' => self::profitSetting($keys['fee'], 0),
+			'feeType' => isset($keys['feeType']) && Settings::get($keys['feeType']) === 'percent' ? 'percent' : 'fixed',
+			'withholding' => self::profitSetting($keys['withholding'], self::profitSetting('MARKETPLACE_WITHHOLDING_RATE', 1)),
+			'commission' => self::profitSetting($keys['commission'], null),
+			'shipping' => self::profitSetting($keys['shipping'], null),
+		];
+	}
+
+	public static function calculateManualProfit(array $rates, float $sale, float $cost, float $shipping, float $commissionRate, float $vatRate): array
+	{
+		$commission = round($sale * $commissionRate / 100, 2);
+		$fee = round($rates['feeType'] === 'percent' ? $sale * $rates['fee'] / 100 : $rates['fee'], 2);
+		$withholding = round($sale * $rates['withholding'] / 100, 2);
+		$payout = round($sale - $commission - $fee - $withholding - $shipping, 2);
+		$gross = round($payout - $cost, 2);
+
+		$grossVat = round(max(0.0, $gross) * $vatRate / 100, 2);
+		$commissionVat = round($commission * 0.20, 2);
+		$shippingVat = round($shipping * 0.20, 2);
+		$netVat = round($grossVat - ($commissionVat + $shippingVat), 2);
+		$payableVat = max(0.0, $netVat);
+		$net = round($gross - $payableVat, 2);
+
+		return [
+			'sale' => $sale, 'cost' => $cost, 'shipping' => $shipping, 'commission' => $commission,
+			'fee' => $fee, 'withholding' => $withholding, 'payout' => $payout, 'gross' => $gross,
+			'grossVat' => $grossVat, 'commissionVat' => $commissionVat, 'shippingVat' => $shippingVat,
+			'payableVat' => $payableVat, 'vatCredit' => max(0.0, -$netVat),
+			'net' => $net, 'margin' => round($net / $sale * 100, 2),
+		];
+	}
+
+	public static function calculateOrderProfit(string $platform, string $orderNumber, string $packageId): array
+	{
+		$order = MarketplaceTables::findOrder($platform, $orderNumber, $packageId);
+		if ($order === null || ($packageId !== '' && (string) $order['shipment_package_id'] !== $packageId)) {
+			return ['success' => false, 'message' => 'Sipariş paketi bulunamadı.'];
+		}
+
+		return self::calculateStoredOrderProfit($order, $platform);
+	}
+
+	private static function calculateStoredOrderProfit(array $order, string $platform): array
+	{
+		$lines = json_decode((string) ($order['lines_json'] ?? ''), true);
+		$lines = is_array($lines) ? array_filter($lines, 'is_array') : [];
+		$raw = json_decode((string) ($order['raw_json'] ?? ''), true);
+		$raw = is_array($raw) ? $raw : [];
+		$rates = self::getProfitRates($platform);
+		$sale = self::resolveOrderTotalPrice($order, $lines, $platform, $raw);
+		$feeValue = $rates['fee'];
+		$feeIsPercent = $rates['feeType'] === 'percent';
+		$fee = round($feeIsPercent ? $sale * $feeValue / 100 : $feeValue, 2);
+		$stopajRate = $rates['withholding'];
+		$commission = self::orderCharge($raw, ['commissionAmount', 'totalCommission']);
+		$shipping = self::orderCharge($raw, ['shippingCost', 'cargoCost']);
+		$missing = [];
+		$cost = 0.0;
+		$lineCommission = 0.0;
+		$allLineCommissions = $lines !== [];
+
+		foreach ($lines as $line) {
+			$qty = max(1, (int) ($line['quantity'] ?? 1));
+			$lineCharge = self::orderCharge($line, ['commissionAmount', 'totalCommission']);
+			$allLineCommissions = $allLineCommissions && $lineCharge !== null;
+			$lineCommission += $lineCharge ?? 0.0;
+
+			$sku = (string) ($line['merchantSku'] ?? $line['stockCode'] ?? $line['barcode']
+				?? $line['hepsiburadaSku'] ?? $line['sku'] ?? $line['productCode'] ?? '');
+			$idProduct = (int) ($line['id_product'] ?? 0);
+			$idProduct = $idProduct > 0 ? $idProduct : self::findOrderProductId($platform, $sku);
+			$unitCost = $idProduct > 0
+				? DB::getValue('SELECT cost FROM products WHERE id_product = ? LIMIT 1', [$idProduct])
+				: false;
+			if (!is_numeric($unitCost)) {
+				$missing['product'] = 'Eşleşmeyen ürünlerin alış fiyatı';
+				continue;
+			}
+
+			$cost += (float) $unitCost * $qty;
+		}
+
+		if ($lines === []) {
+			$missing['product'] = 'Ürün kalemleri';
+		}
+		if ($sale <= 0) {
+			$missing['sale'] = 'Satış tutarı';
+		}
+		if ($commission === null) {
+			$commissionRate = $rates['commission'];
+			if ($allLineCommissions) {
+				$commission = $lineCommission;
+			} elseif ($commissionRate !== null) {
+				$commission = $sale * $commissionRate / 100;
+			} else {
+				$missing['commission'] = 'Komisyon';
+			}
+		}
+		if ($shipping === null) {
+			$shipping = $rates['shipping'];
+			if ($shipping === null) {
+				$missing['shipping'] = 'Kargo maliyeti';
+			}
+		}
+
+		$commission = round($commission ?? 0.0, 2);
+		$shipping = round($shipping ?? 0.0, 2);
+		$cost = round($cost, 2);
+		$withholding = round($sale * $stopajRate / 100, 2);
+		$gross = round($sale - ($commission + $fee + $withholding + $shipping + $cost), 2);
+		$effectiveCommissionRate = $sale > 0 ? $commission / $sale * 100 : 0.0;
+		$grossVat = round($gross * $effectiveCommissionRate / 100, 2);
+		$commissionVat = round($commission * 0.20, 2);
+		$shippingVat = round($shipping * 0.20, 2);
+		$netVat = round($grossVat - ($commissionVat + $shippingVat), 2);
+		$net = round($gross - $netVat, 2);
+
+		return [
+			'success' => true,
+			'sale' => $sale, 'commission' => $commission, 'fee' => $fee, 'feeRate' => $feeIsPercent ? $feeValue : null,
+			'withholding' => $withholding, 'withholdingRate' => $stopajRate,
+			'shipping' => $shipping, 'cost' => $cost, 'gross' => $gross,
+			'effectiveCommissionRate' => round($effectiveCommissionRate, 2), 'grossVat' => $grossVat,
+			'commissionVat' => $commissionVat, 'shippingVat' => $shippingVat,
+			'netVat' => $netVat, 'net' => $net, 'missing' => array_values($missing),
+		];
+	}
+
+	private static function orderCharge(array $source, array $keys): ?float
+	{
+		foreach ($keys as $key) {
+			$value = $source[$key] ?? null;
+			$value = is_array($value) ? ($value['amount'] ?? null) : $value;
+			if (is_numeric($value) && (float) $value >= 0) {
+				return (float) $value;
+			}
+		}
+		return null;
 	}
 
 	public static function renderHelpPage(): void
@@ -348,15 +607,33 @@ class MarketplaceAdmin
 	 * @param array<int, array<string, mixed>> $orders
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function normalizeMarketplaceOrders(array $orders, string $platformKey, string $platformLabel): array
+	private static function normalizeMarketplaceOrders(array $orders, string $platformKey, string $platformLabel, bool $includeProfitSource = false): array
 	{
 		$out = [];
+		$provider = Marketplace::provider($platformKey);
+		$canRecoverDetails = $provider !== null && is_callable([$provider, 'recoverMarketplaceOrderDetails']);
 
 		foreach ($orders as $ord) {
+			$rawDecoded = $ord['raw_json'] ?? null;
+			if (is_string($rawDecoded)) {
+				$rawDecoded = json_decode($rawDecoded, true);
+			}
+			$rawDecoded = is_array($rawDecoded) ? $rawDecoded : [];
+
 			$lines = is_array($ord['lines'] ?? null) ? $ord['lines'] : [];
 			if ($lines === [] && !empty($ord['lines_json'])) {
 				$decodedLines = json_decode((string) $ord['lines_json'], true);
 				$lines = is_array($decodedLines) ? $decodedLines : [];
+			}
+			if ($canRecoverDetails) {
+				$recovered = $provider->recoverMarketplaceOrderDetails($rawDecoded, $lines);
+				$lines = $recovered['lines'];
+				unset($recovered['lines']);
+				foreach ($recovered as $key => $value) {
+					if (in_array(trim((string) ($ord[$key] ?? '')), ['', '—'], true)) {
+						$ord[$key] = $value;
+					}
+				}
 			}
 			$items = [];
 			$totalQty = 0;
@@ -373,6 +650,7 @@ class MarketplaceAdmin
 					?? $line['stockCode']
 					?? $line['barcode']
 					?? $line['hepsiburadaSku']
+					?? $line['productBarcode']
 					?? $line['sku']
 					?? ''
 				);
@@ -426,7 +704,7 @@ class MarketplaceAdmin
 				$customerSub .= ' · ' . $totalQty . ' adet';
 			}
 
-			$totalPriceValue = self::resolveOrderTotalPrice($ord, $lines, $platformKey);
+			$totalPriceValue = self::resolveOrderTotalPrice($ord, $lines, $platformKey, $rawDecoded);
 			$initials = self::customerInitials((string) ($ord['customer_name'] ?? ''));
 			$statusStep = self::orderStatusStep($status);
 			$costValue = self::estimateOrderCost($platformKey, $items);
@@ -448,13 +726,6 @@ class MarketplaceAdmin
 				$rowKey = $platformKey . '-' . substr(md5($orderNumber . '|' . $packageId), 0, 12);
 			}
 
-			$rawDecoded = $ord['raw_json'] ?? null;
-			if (is_string($rawDecoded) && $rawDecoded !== '') {
-				$decodedRaw = json_decode($rawDecoded, true);
-				$rawDecoded = is_array($decodedRaw) ? $decodedRaw : [];
-			} elseif (!is_array($rawDecoded)) {
-				$rawDecoded = [];
-			}
 			$addr = self::extractLabelAddress($rawDecoded);
 			$location = trim(
 				(string) ($addr['city'] ?? '')
@@ -495,6 +766,8 @@ class MarketplaceAdmin
 				'customer_name' => (string) ($ord['customer_name'] ?? ''),
 				'customer_initials' => $initials,
 				'customer_sub' => $customerSub,
+				'customer_phone' => $addr['phone'],
+				'delivery_address' => $addr['address'],
 				'status' => $statusLabel,
 				'status_raw' => $status !== '' ? $status : '—',
 				'status_class' => self::orderStatusClass($status),
@@ -545,6 +818,13 @@ class MarketplaceAdmin
 			];
 
 			$rowData['detail_json'] = json_encode($rowData, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+			if ($includeProfitSource) {
+				$rowData['profit_source'] = [
+					'total_price' => $ord['total_price'] ?? 0,
+					'lines_json' => $ord['lines_json'] ?? '',
+					'raw_json' => $ord['raw_json'] ?? '',
+				];
+			}
 			$out[] = $rowData;
 		}
 
@@ -560,7 +840,7 @@ class MarketplaceAdmin
 		$platform = trim((string) ($filters['marketplace_platform'] ?? $filters['platform'] ?? 'all'));
 		$statusFilter = trim((string) ($filters['question_status'] ?? 'all'));
 
-		if (!in_array($platform, ['all', 'trendyol', 'hepsiburada', 'n11'], true)) {
+		if ($platform !== 'all' && !isset(Marketplace::questionPlatforms()[$platform])) {
 			$platform = 'all';
 		}
 
@@ -570,31 +850,15 @@ class MarketplaceAdmin
 
 		$questions = [];
 
-		if ($platform === 'all' || $platform === 'trendyol') {
-			$questions = array_merge($questions, self::normalizeMarketplaceQuestions(
-				Trendyol\QuestionService::getRecent(200),
-				'trendyol',
-				'Trendyol',
-				'answerTrendyolQuestion'
-			));
-		}
-
-		if ($platform === 'all' || $platform === 'hepsiburada') {
-			$questions = array_merge($questions, self::normalizeMarketplaceQuestions(
-				Hepsiburada\QuestionService::getRecent(200),
-				'hepsiburada',
-				'Hepsiburada',
-				'answerHepsiburadaQuestion'
-			));
-		}
-
-		if ($platform === 'all' || $platform === 'n11') {
-			$questions = array_merge($questions, self::normalizeMarketplaceQuestions(
-				N11\QuestionService::getRecent(200),
-				'n11',
-				'N11',
-				'answerN11Question'
-			));
+		foreach (Marketplace::questionPlatforms() as $key => $label) {
+			if ($platform === 'all' || $platform === $key) {
+				$questions = array_merge($questions, self::normalizeMarketplaceQuestions(
+					MarketplaceTables::getRecentQuestions($key, 200),
+					$key,
+					$label,
+					'answerMarketplaceQuestion'
+				));
+			}
 		}
 
 		usort($questions, static function (array $a, array $b): int {
@@ -673,7 +937,7 @@ class MarketplaceAdmin
 				$orders = array_merge($orders, self::normalizeMarketplaceOrders(
 					Marketplace::getRecentOrders($key, $fetch),
 					$key,
-					(string) (Marketplace::PLATFORMS[$key]['label'] ?? $key)
+					(string) (Marketplace::platforms()[$key]['label'] ?? $key)
 				));
 			} catch (\Throwable $e) {
 			}
@@ -690,7 +954,7 @@ class MarketplaceAdmin
 	 * @param array<string, mixed> $filters
 	 * @return array<int, array<string, mixed>>
 	 */
-	public static function getMarketplaceOrdersForFilters(array $filters): array
+	public static function getMarketplaceOrdersForFilters(array $filters, bool $includeProfitSource = false): array
 	{
 		$platform = trim((string) ($filters['marketplace_platform'] ?? $filters['platform'] ?? 'all'));
 		$startDate = trim((string) ($filters['start_date'] ?? ''));
@@ -698,6 +962,7 @@ class MarketplaceAdmin
 		$orderNumber = trim((string) ($filters['order_number'] ?? ''));
 		$customerName = trim((string) ($filters['customer_name'] ?? ''));
 		$productQuery = trim((string) ($filters['product_query'] ?? ''));
+		$search = mb_strtolower(trim((string) ($filters['q'] ?? '')));
 		$orderStatus = trim((string) ($filters['order_status'] ?? 'all'));
 
 		if (!Marketplace::isValidOrderPlatformFilter($platform)) {
@@ -718,7 +983,8 @@ class MarketplaceAdmin
 			$orders = array_merge($orders, self::normalizeMarketplaceOrders(
 				Marketplace::getRecentOrders($key, 500),
 				$key,
-				(string) (Marketplace::PLATFORMS[$key]['label'] ?? $key)
+				(string) (Marketplace::platforms()[$key]['label'] ?? $key),
+				$includeProfitSource
 			));
 		}
 
@@ -744,6 +1010,17 @@ class MarketplaceAdmin
 
 			if ($endTs !== null && ($ts === false || $ts > $endTs)) {
 				continue;
+			}
+
+			if ($search !== '') {
+				$fields = [$ord['order_number'], $ord['customer_name']];
+				foreach ($ord['items'] as $item) {
+					$fields[] = $item['name'] ?? '';
+					$fields[] = $item['sku'] ?? '';
+				}
+				if (mb_strpos(mb_strtolower(implode("\n", $fields)), $search) === false) {
+					continue;
+				}
 			}
 
 			if ($qOrderNumber !== '' && mb_strpos(mb_strtolower((string) ($ord['order_number'] ?? '')), $qOrderNumber) === false) {
@@ -817,7 +1094,7 @@ class MarketplaceAdmin
 		$lines = json_decode((string) ($row['lines_json'] ?? ''), true);
 		$row['lines'] = is_array($lines) ? $lines : [];
 
-		$label = Marketplace::PLATFORMS[$platformKey]['label'] ?? ucfirst($platformKey);
+		$label = Marketplace::platforms()[$platformKey]['label'] ?? ucfirst($platformKey);
 
 		$normalized = self::normalizeMarketplaceOrders([$row], $platformKey, $label);
 		$order = $normalized[0] ?? null;
@@ -867,8 +1144,10 @@ class MarketplaceAdmin
 		$raw = is_array($raw) ? $raw : [];
 		$platform = (string) ($order['platform'] ?? '');
 
-		if ($platform === 'hepsiburada' && !self::rawHasUsableAddress($raw)) {
-			$detail = self::fetchHepsiburadaOrderDetail((string) ($order['order_number'] ?? ''));
+		$provider = Marketplace::provider($platform);
+
+		if ($provider !== null && !self::rawHasUsableAddress($raw)) {
+			$detail = $provider->fetchMarketplaceOrderDetail(trim((string) ($order['order_number'] ?? '')));
 			if ($detail !== null) {
 				$raw = array_merge($raw, $detail);
 				$row['raw_json'] = json_encode($raw, JSON_UNESCAPED_UNICODE);
@@ -1137,30 +1416,6 @@ class MarketplaceAdmin
 		return trim((string) $value);
 	}
 
-	/** @return array<string, mixed>|null */
-	private static function fetchHepsiburadaOrderDetail(string $orderNumber): ?array
-	{
-		$orderNumber = trim($orderNumber);
-		if ($orderNumber === '' || !class_exists('Hepsiburada\\ProductSyncService')) {
-			return null;
-		}
-
-		try {
-			if (!\Hepsiburada\ProductSyncService::isConfigured()) {
-				return null;
-			}
-
-			$result = \Hepsiburada\ProductSyncService::api()->getOrderDetail($orderNumber);
-			if (!is_array($result) || \Hepsiburada\ProductSyncService::isApiError($result)) {
-				return null;
-			}
-
-			return $result;
-		} catch (\Throwable $e) {
-			return null;
-		}
-	}
-
 	/**
 	 * @param array<string, mixed> $line
 	 */
@@ -1214,47 +1469,10 @@ class MarketplaceAdmin
 			return 0;
 		}
 
-		if ($platform === 'trendyol') {
-			$map = \DB::getRowSafe('trendyol_products', 'barcode = ?', [$code]);
-			if ($map && (int) ($map['id_product'] ?? 0) > 0) {
-				return (int) $map['id_product'];
-			}
-		} elseif ($platform === 'hepsiburada') {
-			$map = \DB::getRowSafe(
-				'hepsiburada_products',
-				'merchant_sku = ? OR hepsiburada_sku = ?',
-				[$code, $code]
-			);
-			if ($map && (int) ($map['id_product'] ?? 0) > 0) {
-				return (int) $map['id_product'];
-			}
-		} elseif ($platform === 'n11') {
-			$map = \DB::getRowSafe('n11_products', 'stock_code = ? OR barcode = ?', [$code, $code]);
-			if ($map && (int) ($map['id_product'] ?? 0) > 0) {
-				return (int) $map['id_product'];
-			}
-		} elseif ($platform === 'prestashop') {
-			if (preg_match('/^\d+$/', $code)) {
-				$map = \DB::getRowSafe('prestashop_products', 'ps_product_id = ?', [(int) $code]);
-				if ($map && (int) ($map['id_product'] ?? 0) > 0) {
-					return (int) $map['id_product'];
-				}
-			}
-			$map = \DB::getRowSafe('prestashop_products', 'reference = ? OR barcode = ?', [$code, $code]);
-			if ($map && (int) ($map['id_product'] ?? 0) > 0) {
-				return (int) $map['id_product'];
-			}
-		} elseif ($platform === 'frisay') {
-			if (preg_match('/^\d+$/', $code)) {
-				$map = \DB::getRowSafe('frisay_products', 'remote_id = ?', [(int) $code]);
-				if ($map && (int) ($map['id_product'] ?? 0) > 0) {
-					return (int) $map['id_product'];
-				}
-			}
-			$map = \DB::getRowSafe('frisay_products', 'stock_code = ? OR barcode = ?', [$code, $code]);
-			if ($map && (int) ($map['id_product'] ?? 0) > 0) {
-				return (int) $map['id_product'];
-			}
+		$provider = Marketplace::provider($platform);
+		$mapped = $provider !== null ? $provider->findMarketplaceProductId($code) : 0;
+		if ($mapped > 0) {
+			return $mapped;
 		}
 
 		$id = (int) (\DB::getValue(
@@ -1416,14 +1634,7 @@ class MarketplaceAdmin
 		foreach ($items as $item) {
 			$sku = trim((string) ($item['sku'] ?? ''));
 			$qty = max(1, (int) ($item['quantity'] ?? 1));
-			$idProduct = $sku !== '' ? self::findLocalProductId($platform, $sku) : 0;
-
-			if ($idProduct <= 0 && $sku !== '') {
-				$idProduct = (int) (DB::getValue(
-					'SELECT id_product FROM products WHERE stock_code = ? OR barcode = ? LIMIT 1',
-					[$sku, $sku]
-				) ?: 0);
-			}
+			$idProduct = self::findOrderProductId($platform, $sku);
 
 			if ($idProduct <= 0) {
 				continue;
@@ -1434,6 +1645,19 @@ class MarketplaceAdmin
 		}
 
 		return round($total, 2);
+	}
+
+	private static function findOrderProductId(string $platform, string $sku): int
+	{
+		$sku = trim($sku);
+		if ($sku === '') {
+			return 0;
+		}
+
+		return self::findLocalProductId($platform, $sku) ?: (int) DB::getValue(
+			'SELECT id_product FROM products WHERE stock_code = ? OR barcode = ? LIMIT 1',
+			[$sku, $sku]
+		);
 	}
 
 	private static function orderStatusLabel(string $status): string
@@ -1550,8 +1774,16 @@ class MarketplaceAdmin
 	 * @param array<string, mixed> $ord
 	 * @param array<int, mixed> $lines
 	 */
-	private static function resolveOrderTotalPrice(array $ord, array $lines, string $platformKey): float
+	private static function resolveOrderTotalPrice(array $ord, array $lines, string $platformKey, array $raw = []): float
 	{
+		$provider = $raw !== [] ? Marketplace::provider($platformKey) : null;
+		if ($provider !== null && is_callable([$provider, 'getMarketplaceOrderTotalFromPayload'])) {
+			$payloadTotal = $provider->getMarketplaceOrderTotalFromPayload($raw);
+			if ($payloadTotal !== null) {
+				return $payloadTotal;
+			}
+		}
+
 		$total = (float) ($ord['total_price'] ?? 0);
 
 		if ($total > 1) {
@@ -1559,6 +1791,7 @@ class MarketplaceAdmin
 		}
 
 		$sum = 0.0;
+		$provider = $provider ?? Marketplace::provider($platformKey);
 
 		foreach ($lines as $line) {
 			if (!is_array($line)) {
@@ -1586,8 +1819,8 @@ class MarketplaceAdmin
 				}
 			}
 
-			if ($lineTotal === null && $platformKey === 'hepsiburada') {
-				$unit = Hepsiburada\ProductSyncService::extractOrderLineSalePrice($line);
+			if ($lineTotal === null && $provider !== null) {
+				$unit = $provider->getMarketplaceOrderLineUnitPrice($line);
 
 				if ($unit !== null && $unit > 0) {
 					$lineTotal = $unit * $qty;

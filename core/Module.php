@@ -5,14 +5,19 @@ class Module
 	private const HOOKS = [
 		'smarty.assign',
 		'head.assets',
+		'front.home.template',
+		'front.home.source',
 		'footer.html',
 		'admin.menu',
+		'admin.integration',
 		'order.placed',
 		'product.updated',
 		'order.updated',
 		'form.captcha.validate',
 		'product.filter.sql',
 		'catalog.filter.context',
+		'catalog.filter.read',
+		'product.deleted',
 		'cart.changed',
 	];
 
@@ -166,10 +171,14 @@ class Module
 		return [
 			'smarty.assign' => 'Mağaza şablonlarına değişken ekler (footer, header vb.)',
 			'head.assets' => 'Sayfaya ek CSS/JS yükler',
+			'front.home.template' => 'Mağaza ana sayfası için alternatif şablon sağlar',
+			'front.home.source' => 'Temanın ana sayfa kaynağını önizleme veya yayımlama için seçer',
 			'footer.html' => 'Footer alanına HTML ekler (eski; tercih: display hook)',
 			'admin.menu' => 'Admin sidebar menüsüne öğe ekler (registerAdminMenuLink veya registerHook)',
 			'order.placed' => 'Sipariş oluşturulunca tetiklenir',
 			'product.updated' => 'Ürün admin veya API üzerinden kaydedilince tetiklenir',
+			'product.deleted' => 'Ürün silinince tetiklenir',
+			'catalog.filter.read' => 'Kategori filtresi istekten okununca tetiklenir',
 			'order.updated' => 'Sipariş admin veya API üzerinden güncellenince tetiklenir',
 			'form.captcha.validate' => 'Form gönderiminde CAPTCHA doğrulaması (modül dinler)',
 		];
@@ -197,6 +206,8 @@ class Module
 			'product_inf' 		=> 'Ürün detay — {$hooks.product_inf}',
 			'order_payment' 	=> 'Ödeme Modülü — {$hooks.order_payment}',
 			'order_confirmation' => 'Sipariş onay sayfası — {$hooks.order_confirmation}',
+			'account' => 'Hesabım sayfası — {$hooks.account}',
+			'order_detail' => 'Müşteri sipariş detayı — {$hooks.order_detail}',
 			'cart' => 'Sepet sayfası — {$hooks.cart}',
 			'auth_social'       => 'Giriş / kayıt — sosyal butonlar — {$hooks.auth_social}',
 			'contact_form'      => 'İletişim formu — CAPTCHA / ek alan — {$hooks.contact_form}',
@@ -204,6 +215,8 @@ class Module
 			'auth_register'     => 'Kayıt formu — CAPTCHA — {$hooks.auth_register}',
 			'admin_login'       => 'Admin giriş formu — CAPTCHA — {$adminHooks.admin_login}',
 			'admin_product_button' => 'Admin ürün düzenleme — Kaydet butonu yanı — {$adminHooks.admin_product_button}',
+			'admin_product_tab' => 'Admin ürün düzenleme — sekme butonu — {$adminHooks.admin_product_tab}',
+			'admin_product_pane' => 'Admin ürün düzenleme — sekme içeriği — {$adminHooks.admin_product_pane}',
 			'admin_order_detail' => 'Admin sipariş detay — {$adminHooks.admin_order_detail}',
 			'admin_header' => 'Admin orta alan üstü (tüm sayfalar) — {$adminHooks.admin_header}',
 			'admin_footer' => 'Admin footer (tüm sayfalar) — {$adminHooks.admin_footer}',
@@ -212,6 +225,7 @@ class Module
 			'admin_dashboard_main_left' => 'Admin gösterge paneli — sol sütun — {$adminHooks.admin_dashboard_main_left}',
 			'admin_dashboard_main_right' => 'Admin gösterge paneli — sağ sütun — {$adminHooks.admin_dashboard_main_right}',
 			'admin_dashboard_bottom' => 'Admin gösterge paneli — sayfa altı — {$adminHooks.admin_dashboard_bottom}',
+			'admin_dashboard_widgets' => 'Admin gösterge paneli — widget alanı — {$adminHooks.admin_dashboard_widgets}',
 		];
 	}
 
@@ -386,9 +400,14 @@ class Module
 			'product_inf',
 			'order_payment',
 			'order_confirmation',
+			'account',
+			'order_detail',
 			'cart',
 			'auth_social',
 			'admin_product_button',
+			'admin_product_tab',
+			'admin_product_pane',
+			'catalog_filters',
 			'admin_order_detail',
 			'admin_header',
 			'admin_footer',
@@ -397,6 +416,7 @@ class Module
 			'admin_dashboard_main_left',
 			'admin_dashboard_main_right',
 			'admin_dashboard_bottom',
+			'admin_dashboard_widgets',
 		];
 
 		foreach (array_keys(self::getDisplayHookCatalog()) as $hookName) {
@@ -459,6 +479,99 @@ class Module
 		}
 
 		usort($list, static fn($a, $b) => strcmp($a['title'], $b['title']));
+
+		return $list;
+	}
+
+	/**
+	 * Integration catalog entries declared by modules.
+	 *
+	 * A module can use ModuleBase::$integration, or an active module can add/override
+	 * entries through the admin.integration hook. Payment modules are categorized as
+	 * e-commerce integrations by default.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function getIntegrationList(): array
+	{
+		$hookItems = [];
+		$hookReturns = self::runHook('admin.integration', [&$hookItems]);
+
+		foreach ($hookReturns as $result) {
+			if (is_array($result)) {
+				$hookItems[] = $result;
+			}
+		}
+
+		$hookByName = [];
+		foreach ($hookItems as $item) {
+			if (!is_array($item)) {
+				continue;
+			}
+
+			$name = trim((string) ($item['name'] ?? ''));
+			if ($name !== '') {
+				$hookByName[$name] = $item;
+			}
+		}
+
+		$allowedCategories = ['marketplace', 'ecommerce', 'accounting', 'e_invoice', 'cargo', 'applications'];
+		$list = [];
+
+		foreach (self::discover() as $name => $meta) {
+			$instance = self::loadInstance($name, false);
+			if (!$instance) {
+				continue;
+			}
+
+			$integration = $instance->integration;
+			if ($instance->isPayment && $integration === []) {
+				$integration = ['category' => 'ecommerce', 'icon' => 'credit-card'];
+			}
+			if (isset($hookByName[$name])) {
+				$integration = array_merge($integration, $hookByName[$name]);
+			}
+			if ($integration === []) {
+				continue;
+			}
+
+			$category = strtolower(trim((string) ($integration['category'] ?? 'applications')));
+			if (!in_array($category, $allowedCategories, true)) {
+				$category = 'applications';
+			}
+
+			$row = self::getDbRow($name) ?: ['installed' => 0, 'active' => 0];
+			$installed = (int) $row['installed'] === 1;
+			if (!$installed && $instance instanceof MarketplaceProvider) {
+				continue;
+			}
+			$active = $installed && (int) $row['active'] === 1;
+			$capabilities = $integration['capabilities'] ?? [];
+			if (!is_array($capabilities)) {
+				$capabilities = [];
+			}
+
+			$list[] = [
+				'name' => $name,
+				'title' => $instance->title !== '' ? $instance->title : $meta['title'],
+				'description' => trim((string) ($integration['description'] ?? $instance->description)),
+				'category' => $category,
+				'icon' => trim((string) ($integration['icon'] ?? 'blocks')),
+				'icon_url' => $instance->getLogoUrl(),
+				'capabilities' => array_values(array_filter(array_map('strval', $capabilities))),
+				'installed' => $installed,
+				'active' => $active,
+				'configure_url' => Admin::url('module-' . $name),
+			];
+		}
+
+		usort($list, static function (array $a, array $b): int {
+			if ($a['category'] !== $b['category']) {
+				return strcmp($a['category'], $b['category']);
+			}
+
+			return strcasecmp($a['title'], $b['title']);
+		});
 
 		return $list;
 	}
@@ -745,6 +858,10 @@ class Module
 	/** Uninstall a module and permanently remove its files from modules/. */
 	public static function deleteModule(string $name): array
 	{
+		if (class_exists('Admin', false) && Admin::isDemoMode()) {
+			return self::fail(function_exists('adminT') ? adminT('Demo mode: deleting modules is not allowed') : 'Demo modunda modül silmeye izin verilmiyor');
+		}
+
 		if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $name)) {
 			return self::fail('Geçersiz modül adı');
 		}
@@ -1012,7 +1129,7 @@ class Module
 	/**
 	 * Admin sidebar items from the admin.menu hook, grouped for header.tpl.
 	 *
-	 * @return array{general: array<int, array<string, mixed>>, catalog: array<int, array<string, mixed>>, system: array<int, array<string, mixed>>, sales: array<int, array<string, mixed>>, marketplace: array<int, array<string, mixed>>}
+	 * @return array<string, array<int, array<string, mixed>>>
 	 */
 	public static function getAdminMenuItems(): array
 	{
@@ -1036,6 +1153,14 @@ class Module
 			}
 		}
 
+		$grouped = [
+			'general' => [],
+			'sales' => [],
+			'catalog' => [],
+			'marketplace' => [],
+			'system' => [],
+			'bulk' => [],
+		];
 		$normalized = [];
 
 		foreach ($items as $item) {
@@ -1052,7 +1177,7 @@ class Module
 
 			$group = strtolower(trim((string) ($item['group'] ?? 'system')));
 
-			if (!in_array($group, ['general', 'catalog', 'system', 'sales', 'marketplace'], true)) {
+			if (!isset($grouped[$group])) {
 				$group = 'system';
 			}
 
@@ -1084,14 +1209,6 @@ class Module
 
 			return strcmp($a['label'], $b['label']);
 		});
-
-		$grouped = [
-			'general' => [],
-			'sales' => [],
-			'catalog' => [],
-			'marketplace' => [],
-			'system' => [],
-		];
 
 		foreach ($normalized as $item) {
 			$grouped[$item['group']][] = $item;

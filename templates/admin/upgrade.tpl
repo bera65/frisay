@@ -1,3 +1,11 @@
+<nav aria-label="{'Settings'|adminT}" class="mb-3">
+	<ol class="breadcrumb small mb-0">
+		<li class="breadcrumb-item"><a href="{$adminUrl}settings">{'Settings'|adminT}</a></li>
+		<li class="breadcrumb-item">{'System'|adminT}</li>
+		<li class="breadcrumb-item active" aria-current="page">{'Updates'|adminT}</li>
+	</ol>
+</nav>
+
 {if $flash}
 <div class="alert alert-{$flashType|default:'success'|escape} mb-3">{$flash|escape}</div>
 {/if}
@@ -6,7 +14,6 @@
 <div class="alert alert-warning mb-3">
 	<strong>{'Remote update available'|adminT}:</strong>
 	{$updateOffer.version|escape}
-	— {'Go to System update to install.'|adminT|default:'Kurmak için aşağıdaki butonu kullanın.'}
 </div>
 {/if}
 

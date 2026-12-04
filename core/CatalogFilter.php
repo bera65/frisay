@@ -17,6 +17,9 @@ class CatalogFilter
 	/** @var array<string, string> varyasyon grubu => değer (ör. Beden => M) */
 	public array $variationFilters = [];
 
+	/** @var array<string, mixed> Modüllerin sorguya eklediği filtreler */
+	public array $moduleQuery = [];
+
 	/** @var int[] */
 	private array $allowedCategoryIds = [];
 
@@ -65,6 +68,10 @@ class CatalogFilter
 		}
 
 		$this->variationFilters = self::parseVariationRequest(Tools::getValue('var'));
+
+		if (class_exists('Module', false)) {
+			Module::runHook('catalog.filter.read', [$this]);
+		}
 	}
 
 	/** @param mixed $raw @return array<string, string> */
@@ -146,6 +153,14 @@ class CatalogFilter
 			$query['var'] = $this->variationFilters;
 		}
 
+		foreach ($this->moduleQuery as $key => $value) {
+			if ($value === null || $value === '' || $value === []) {
+				continue;
+			}
+
+			$query[$key] = $value;
+		}
+
 		return $query;
 	}
 
@@ -157,7 +172,8 @@ class CatalogFilter
 			|| $this->priceMax !== null
 			|| $this->stockStatus !== ''
 			|| $this->discount !== ''
-			|| $this->variationFilters !== [];
+			|| $this->variationFilters !== []
+			|| $this->moduleQuery !== [];
 	}
 
 	public function buildUrl(string $baseUrl, array $extra = []): string

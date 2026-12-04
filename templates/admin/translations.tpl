@@ -40,6 +40,9 @@
 		<li class="nav-item">
 			<a class="nav-link{if $uiScope == 'admin'} active{/if}" href="{$adminUrl}translations?scope=admin&amp;lang={$uiTargetLang|escape:'url'}">{'Admin panel'|adminT}</a>
 		</li>
+		<li class="nav-item">
+			<a class="nav-link" href="{$adminUrl}package-translations">Tema ve modüller</a>
+		</li>
 	</ul>
 </div>
 

@@ -11,8 +11,8 @@ class ExportExcelModule extends ModuleBase
 {
 	public string $name = 'export-excel';
 	public string $title = 'Excel Aktarım';
-	public string $version = '1.2.0';
-	public string $description = 'Ürün yükle/güncelle ve fiyat-stok-maliyet Excel aktarımı (varyasyon dahil)';
+	public string $version = '1.3.0';
+	public string $description = 'Ürün, sipariş ve müşteri Excel aktarımı';
 	public string $author = 'FShop';
 
 	public array $displayHooks = [
@@ -27,11 +27,13 @@ class ExportExcelModule extends ModuleBase
 		'export-products' => 'api/export-products.php',
 		'export-price-stock' => 'api/export-price-stock.php',
 		'export-orders' => 'api/export-orders.php',
+		'export-customers' => 'api/export-customers.php',
 	];
 
 	private const ALLOWED_PAGES = [
 		'products',
 		'orders',
+		'customers',
 	];
 
 	public function install(): bool
@@ -70,7 +72,7 @@ class ExportExcelModule extends ModuleBase
 			return;
 		}
 
-		if (!Tools::isSubmit('exportExcelImportProducts') && !Tools::isSubmit('exportExcelImportPriceStock')) {
+		if (!Tools::isSubmit('exportExcelImportProducts') && !Tools::isSubmit('exportExcelImportPriceStock') && !Tools::isSubmit('exportExcelImportCustomers')) {
 			return;
 		}
 
@@ -84,7 +86,9 @@ class ExportExcelModule extends ModuleBase
 		}
 
 		if (Tools::isSubmit('exportExcelImportPriceStock')) {
-			$result = ExportExcelService::importPriceStockFromUpload($_FILES['excelPriceStockFile'] ?? []);
+			$result = ExportExcelService::importPriceStockFromUpload($_FILES['excelPriceStockFile'] ?? [], Tools::isSubmit('exportExcelStockOnly'));
+		} elseif (Tools::isSubmit('exportExcelImportCustomers')) {
+			$result = ExportExcelService::importCustomersFromUpload($_FILES['excelFile'] ?? []);
 		} else {
 			$result = ExportExcelService::importProductsFromUpload($_FILES['excelFile'] ?? []);
 		}
@@ -166,6 +170,25 @@ class ExportExcelModule extends ModuleBase
 		}
 
 		$domainBase = rtrim((string) $domain, '/');
+
+		if ($pageName === 'customers') {
+			$query = trim((string) Tools::getValue('q'));
+			$returnUrl = Admin::url('customers');
+
+			if ($query !== '') {
+				$returnUrl .= '?' . http_build_query(['q' => $query]);
+			}
+
+			return $this->renderAdminTemplate('admin_header', [
+				'mode' => 'customers',
+				'adminToken' => (string) $adminToken,
+				'domain' => $domainBase . '/',
+				'exportUrl' => $domainBase . '/api/module.php?m=export-excel&action=export-customers',
+				'importAction' => Admin::url('customers'),
+				'returnUrl' => $returnUrl,
+				'filterQ' => $query,
+			]) ?: null;
+		}
 
 		if ($pageName === 'products') {
 			$query = trim((string) Tools::getValue('q'));

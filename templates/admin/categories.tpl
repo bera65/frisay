@@ -13,19 +13,18 @@
 		</div>
 	</div>
 {/if}
-<div class="category-filter-bar admin-panel">
-	<form method="get" action="{$adminUrl}categories" id="admCategoriesFilterForm" class="category-filter-form">
-		<label class="category-filter-search"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><input type="search" name="q" value="{$categorySearch|escape}" placeholder="Kategori adı ya da kısa adı" aria-label="Kategori adı ya da kısa adı"></label>
-		<select name="active" class="category-filter-select" aria-label="Durum"><option value="-1"{if $activeFilter == -1} selected{/if}>Durum: tümü</option><option value="1"{if $activeFilter == 1} selected{/if}>Durum: aktif</option><option value="0"{if $activeFilter == 0} selected{/if}>Durum: pasif</option></select>
-		<select name="menu" class="category-filter-select" aria-label="Menü"><option value="all"{if $categoryMenuFilter == 'all'} selected{/if}>Menü: tümü</option><option value="top"{if $categoryMenuFilter == 'top'} selected{/if}>Menü: ana kategoriler</option><option value="child"{if $categoryMenuFilter == 'child'} selected{/if}>Menü: alt kategoriler</option></select>
-		<button type="submit" class="btn category-filter-submit">Filtrele</button><a href="{$adminUrl}categories" class="category-filter-clear">Temizle</a><span class="category-filter-spacer"></span><a href="{$adminUrl}category" class="btn btn-primary category-filter-add">Yeni kategori ekle</a>
+<div class="admin-panel adm-entity-toolbar mb-3">
+	<a href="{$adminUrl}category" class="btn btn-primary">Yeni kategori ekle</a>
+</div>
+<div class="admin-panel p-0 mb-3">
+	<form method="get" action="{$adminUrl}categories" id="admCategoriesFilterForm" class="adm-quick-filter">
+		<input type="search" name="q" value="{$categorySearch|escape}" placeholder="Kategori adı ya da kısa adı" aria-label="Kategori adı ya da kısa adı">
+		<select name="active" aria-label="Durum"><option value="-1"{if $activeFilter == -1} selected{/if}>Durum: tümü</option><option value="1"{if $activeFilter == 1} selected{/if}>Durum: aktif</option><option value="0"{if $activeFilter == 0} selected{/if}>Durum: pasif</option></select>
+		<select name="menu" aria-label="Menü"><option value="all"{if $categoryMenuFilter == 'all'} selected{/if}>Menü: tümü</option><option value="top"{if $categoryMenuFilter == 'top'} selected{/if}>Menü: ana kategoriler</option><option value="child"{if $categoryMenuFilter == 'child'} selected{/if}>Menü: alt kategoriler</option></select>
+		<button type="submit" class="btn btn-primary">Filtrele</button>
+		<a href="{$adminUrl}categories" class="btn btn-outline-secondary">Temizle</a>
 	</form>
 </div>
-<style>
-{literal}
-.category-filter-bar{padding:14px 16px;border:1px solid #e2e5df;border-radius:15px;margin-bottom:14px}.category-filter-form{display:flex;align-items:center;gap:10px;width:100%}.category-filter-search{height:44px;flex:1 1 360px;min-width:220px;display:flex;align-items:center;gap:10px;padding:0 14px;border:1px solid #aeb5ad;border-radius:11px;color:#626b78}.category-filter-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;font-size:14px}.category-filter-search:focus-within{border-color:#287b55;box-shadow:0 0 0 3px rgba(40,123,85,.12)}.category-filter-search input::placeholder{color:#788292}.category-filter-select{height:44px;flex:0 1 180px;min-width:155px;padding:0 36px 0 13px;border:1px solid #aeb5ad;border-radius:11px;background-color:#fff;color:#253142;font-size:14px}.category-filter-submit{height:44px;padding:0 18px;border:1px solid #c5cbc2;border-radius:11px;background:#fff;color:#152235;font-weight:600}.category-filter-submit:hover{background:#f5f7f4;border-color:#98a197}.category-filter-clear{padding:0 4px;color:#697386;font-size:13px;text-decoration:none}.category-filter-clear:hover{color:#182230;text-decoration:underline}.category-filter-spacer{flex:1}.category-filter-add{height:44px;display:inline-flex;align-items:center;justify-content:center;padding:0 18px;border-radius:11px;white-space:nowrap}@media(max-width:900px){.category-filter-form{flex-wrap:wrap}.category-filter-search{flex:1 1 100%}.category-filter-spacer{display:none}.category-filter-add{margin-left:auto}}@media(max-width:560px){.category-filter-select{flex:1 1 45%;min-width:0}.category-filter-submit{flex:1}.category-filter-clear{order:5}.category-filter-add{order:6;width:100%}}
-{/literal}
-</style>
 
 <div class="admin-panel mb-3"><p class="small text-muted mb-0">{'Homepage category blocks: enable “Show on homepage” on categories you want on the store home page. If none are selected, all menu categories are shown.'|adminT}<br><span class="text-muted">Sürükleyerek sıralayın ya da bir kategoriyi başka bir kategorinin altına bırakın. Klavyede tutamaca odaklanıp ok tuşlarını kullanabilirsiniz; değişiklik hemen kaydedilir.</span></p></div>
 <div class="admin-panel category-tree" id="categoryTree" data-url="{$categoryTreeUrl|escape}" data-token="{$adminToken|escape}" data-editable="{if $categoryTreeEditable}1{else}0{/if}">

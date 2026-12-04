@@ -17,6 +17,11 @@ class ShopierModule extends ModuleBase
 	public string $version = '1.0.0';
 	public string $description = 'FShop ürünlerini Shopier API ile oluşturma, güncelleme ve silme';
 	public string $author = 'FShop';
+	public array $integration = [
+		'category' => 'marketplace',
+		'icon' => 'store',
+		'capabilities' => ['Ürün senkronizasyonu', 'Kategori eşleme'],
+	];
 
 	public array $displayHooks = [
 		'admin_product_button' => 'Ürün düzenleme ekranında Shopier gönder / güncelle / sil',

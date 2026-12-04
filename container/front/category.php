@@ -24,6 +24,10 @@
 
 	$category = Category::getByLink($link);
 
+	if ($category) {
+		Seo::redirectIfNotCanonical(Category::getUrl($category));
+	}
+
 
 
 
@@ -71,6 +75,11 @@
 
 
 	$perPage = Pagination::PER_PAGE;
+	$trendPageSizes = $theme === 'trend' ? [12, Pagination::PER_PAGE, 48] : [];
+	$requestedPageSize = (int) Tools::getValue('per_page');
+	if (in_array($requestedPageSize, $trendPageSizes, true)) {
+		$perPage = $requestedPageSize;
+	}
 
 
 
@@ -103,6 +112,9 @@
 
 
 	$paginationQuery = $filterQuery;
+	if ($perPage !== Pagination::PER_PAGE) {
+		$paginationQuery['per_page'] = $perPage;
+	}
 
 
 
@@ -204,6 +216,10 @@
 
 	$filterDiscount = $catalogFilter->getDiscountFacets();
 
+	Module::refreshHook($smarty, 'catalog_filters', [
+		'category_ids' => $categoryIds,
+	]);
+
 
 
 
@@ -267,6 +283,7 @@
 
 
 		'pagination' => $pagination,
+		'trendPageSizes' => $trendPageSizes,
 
 
 

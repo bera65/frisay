@@ -4,33 +4,25 @@ require_once __DIR__ . '/marketplace/bootstrap.php';
 
 class Marketplace
 {
-	public const PLATFORMS = [
-		'trendyol' => [
-			'label' => 'Trendyol',
-			'active' => true,
-		],
-		'hepsiburada' => [
-			'label' => 'Hepsiburada',
-			'active' => true,
-		],
-		'n11' => [
-			'label' => 'N11',
-			'active' => true,
-		],
-		'prestashop' => [
-			'label' => 'PrestaShop',
-			'active' => true,
-		],
-		'frisay' => [
-			'label' => 'FriSay',
-			'active' => true,
-		],
-		'fiyattrend' => [
-			'label' => 'FiyatTrend',
-			'active' => true,
-			'settings_only' => true,
-		],
-	];
+	/** @return array<string, MarketplaceProvider> */
+	public static function providers(): array
+	{
+		$providers = [];
+
+		foreach (Module::getEnabledNames() as $name) {
+			$module = Module::getInstance($name);
+			if ($module instanceof MarketplaceProvider && $module->getMarketplaceKey() === $name) {
+				$providers[$name] = $module;
+			}
+		}
+
+		return $providers;
+	}
+
+	public static function provider(string $platform): ?MarketplaceProvider
+	{
+		return self::providers()[$platform] ?? null;
+	}
 
 	/** send=0 ile kapatılır: pazaryerine stok/fiyat push yok, yalnızca FShop stok düşer */
 	private static bool $allowMarketplaceStockPush = true;
@@ -48,11 +40,6 @@ class Marketplace
 	public static function ensureSchema(): void
 	{
 		MarketplaceTables::ensureSchema();
-		Trendyol\ProductSyncService::ensureSchema();
-		Hepsiburada\ProductSyncService::ensureSchema();
-		N11\ProductSyncService::ensureSchema();
-		Prestashop\ProductSyncService::ensureSchema();
-		Frisay\ProductSyncService::ensureSchema();
 	}
 
 	public static function isEnabled(): bool
@@ -62,25 +49,36 @@ class Marketplace
 
 	public static function platforms(): array
 	{
-		return self::PLATFORMS;
+		$platforms = [];
+
+		foreach (self::providers() as $key => $provider) {
+			$platforms[$key] = ['label' => $provider->getMarketplaceLabel(), 'active' => true];
+		}
+
+		if (in_array('fiyattrend', Module::getEnabledNames(), true)) {
+			$platforms['fiyattrend'] = ['label' => 'FiyatTrend', 'active' => true, 'settings_only' => true];
+		}
+
+		return $platforms;
 	}
 
-	/**
-	 * Sipariş/ürün kataloğu olan aktif platformlar (FiyatTrend hariç).
-	 *
-	 * @return array<int, string>
-	 */
+	/** @return string[] */
 	public static function orderPlatformKeys(): array
 	{
-		$keys = [];
+		return array_keys(self::providers());
+	}
 
-		foreach (self::PLATFORMS as $key => $platform) {
-			if (!empty($platform['active']) && empty($platform['settings_only'])) {
-				$keys[] = $key;
+	/** @return array<string, string> */
+	public static function questionPlatforms(): array
+	{
+		$platforms = [];
+		foreach (self::providers() as $key => $provider) {
+			if ($provider->supportsMarketplaceQuestions()) {
+				$platforms[$key] = $provider->getMarketplaceLabel();
 			}
 		}
 
-		return $keys;
+		return $platforms;
 	}
 
 	public static function isOrderPlatform(string $key): bool
@@ -95,21 +93,21 @@ class Marketplace
 
 	public static function isSettingsOnly(string $key): bool
 	{
-		return !empty(self::PLATFORMS[$key]['settings_only']);
+		return !empty(self::platforms()[$key]['settings_only']);
 	}
 
 	public static function platformList(): array
 	{
 		$list = [];
 
-		foreach (self::PLATFORMS as $key => $platform) {
+		foreach (self::platforms() as $key => $platform) {
 			$list[] = [
 				'key' => $key,
 				'label' => $platform['label'],
 				'active' => !empty($platform['active']),
 				'settings_only' => !empty($platform['settings_only']),
 				'configured' => self::isPlatformConfigured($key),
-				'settings_url' => self::settingsUrl($key),
+				'settings_url' => isset($platform['settings_only']) ? self::settingsUrl($key) : self::provider($key)->getMarketplaceSettingsUrl(),
 			];
 		}
 
@@ -118,82 +116,50 @@ class Marketplace
 
 	public static function isPlatformActive(string $key): bool
 	{
-		return !empty(self::PLATFORMS[$key]['active']);
+		return !empty(self::platforms()[$key]['active']);
 	}
 
 	public static function isPlatformConfigured(string $key): bool
 	{
-		if ($key === 'trendyol') {
-			return Trendyol\ProductSyncService::isConfigured();
-		}
-
-		if ($key === 'hepsiburada') {
-			return Hepsiburada\ProductSyncService::isConfigured();
-		}
-
-		if ($key === 'n11') {
-			return N11\ProductSyncService::isConfigured();
-		}
-
-		if ($key === 'prestashop') {
-			return Prestashop\ProductSyncService::isConfigured();
-		}
-
-		if ($key === 'frisay') {
-			return Frisay\ProductSyncService::isConfigured();
-		}
-
 		if ($key === 'fiyattrend') {
-			return trim((string) Settings::get('TRENDYOL_FIYATTREND_TOKEN')) !== '';
+			return self::isPlatformActive($key) && trim((string) Settings::get('TRENDYOL_FIYATTREND_TOKEN')) !== '';
 		}
 
-		return false;
+		$provider = self::provider($key);
+
+		return $provider !== null && $provider->isMarketplaceConfigured();
 	}
 
-	/**
-	 * @return array{ok: bool, message: string, count?: int, stock_updates?: int, orders?: array<int, array<string, mixed>>}
-	 */
 	public static function syncOrdersForPlatform(string $platform, ?string $start = null, ?string $end = null): array
 	{
-		if ($platform === 'hepsiburada') {
-			return Hepsiburada\OrderService::syncOrders($start, $end);
-		}
+		$provider = self::provider($platform);
 
-		if ($platform === 'n11') {
-			return N11\OrderService::syncOrders();
-		}
-
-		if ($platform === 'prestashop') {
-			return Prestashop\OrderService::syncOrders($start, $end);
-		}
-
-		if ($platform === 'frisay') {
-			return Frisay\OrderService::syncOrders($start, $end);
-		}
-
-		return Trendyol\OrderService::syncOrders($start, $end);
+		return $provider === null
+			? ['ok' => false, 'message' => 'Pazaryeri modülü kurulu veya etkin değil.']
+			: $provider->syncMarketplaceOrders($start, $end);
 	}
 
-	/** @return array<int, array<string, mixed>> */
+	public static function syncQuestionsForPlatform(string $platform, ?string $status = null): array
+	{
+		$provider = self::provider($platform);
+
+		return $provider === null
+			? ['ok' => false, 'message' => 'Pazaryeri modülü kurulu veya etkin değil.']
+			: $provider->syncMarketplaceQuestions($status);
+	}
+
+	public static function runProductAction(string $platform, string $action, int $idProduct, array $arguments = []): array
+	{
+		$provider = self::provider($platform);
+
+		return $provider === null
+			? ['ok' => false, 'message' => 'Pazaryeri modülü kurulu veya etkin değil.']
+			: $provider->runMarketplaceProductAction($action, $idProduct, $arguments);
+	}
+
 	public static function getRecentOrders(string $platform, int $limit = 50): array
 	{
-		if ($platform === 'hepsiburada') {
-			return Hepsiburada\OrderService::getRecent($limit);
-		}
-
-		if ($platform === 'n11') {
-			return N11\OrderService::getRecent($limit);
-		}
-
-		if ($platform === 'prestashop') {
-			return Prestashop\OrderService::getRecent($limit);
-		}
-
-		if ($platform === 'frisay') {
-			return Frisay\OrderService::getRecent($limit);
-		}
-
-		return Trendyol\OrderService::getRecent($limit);
+		return self::isOrderPlatform($platform) ? MarketplaceTables::getRecentOrders($platform, $limit) : [];
 	}
 
 	public static function handleAdminPosts(string $adminToken): string
@@ -220,7 +186,7 @@ class Marketplace
 					}
 
 					$result = self::syncOrdersForPlatform($key, $syncStart, $syncEnd);
-					$messages[] = (string) ($result['message'] ?? (self::PLATFORMS[$key]['label'] . ' siparişleri senkronize edildi'));
+					$messages[] = (string) ($result['message'] ?? (self::platforms()[$key]['label'] . ' siparişleri senkronize edildi'));
 				}
 
 				return $messages === []
@@ -228,44 +194,80 @@ class Marketplace
 					: implode(' · ', $messages);
 			}
 
-			if (!self::isOrderPlatform($platform)) {
-				$platform = 'trendyol';
-			}
-
 			$result = self::syncOrdersForPlatform($platform, $syncStart, $syncEnd);
 
 			return (string) ($result['message'] ?? 'Siparişler senkronize edildi');
 		}
 
-		$flash = Trendyol\TrendyolAdminPages::handlePosts($adminToken);
+		if (Tools::isSubmit('answerMarketplaceQuestion')) {
+			if ($adminToken === '' || !hash_equals($adminToken, (string) Tools::getValue('token'))) {
+				return 'Geçersiz istek';
+			}
 
-		if ($flash === '') {
-			$flash = Hepsiburada\HepsiburadaAdminPages::handlePosts($adminToken);
+			$provider = self::provider((string) Tools::getValue('marketplace_platform'));
+			if ($provider === null || !$provider->supportsMarketplaceQuestions()) {
+				return 'Soru yanıtlama desteklenmiyor.';
+			}
+
+			$result = $provider->answerMarketplaceQuestion(
+				(string) Tools::getValue('question_id'),
+				(string) Tools::getValue('answer_text')
+			);
+
+			return (string) $result['message'];
 		}
 
-		if ($flash === '') {
-			$flash = N11\N11AdminPages::handlePosts($adminToken);
+		foreach (self::providers() as $provider) {
+			$flash = $provider->handleMarketplaceAdminPosts($adminToken);
+			if ($flash !== '') {
+				return $flash;
+			}
 		}
 
-		if ($flash === '') {
-			$flash = Prestashop\PrestashopAdminPages::handlePosts($adminToken);
-		}
-
-		if ($flash === '') {
-			$flash = Frisay\FrisayAdminPages::handlePosts($adminToken);
-		}
-
-		return $flash;
+		return '';
 	}
 
 	public static function isTrendyolConfigured(): bool
 	{
-		return Trendyol\ProductSyncService::isConfigured();
+		return self::isPlatformConfigured('trendyol');
+	}
+
+	/** @return array<string, mixed> */
+	public static function commonUrls(): array
+	{
+		$domain = rtrim((string) Settings::get('DOMAIN'), '/') . '/';
+		$api = rtrim($domain, '/') . '/api/marketplace.php';
+		$adminJs = rtrim((string) ($GLOBALS['adminCssDir'] ?? $domain . 'templates/admin/css/'), '/');
+		$adminJs = preg_replace('#/css/?$#', '/js', $adminJs) ?: rtrim($domain, '/') . '/templates/admin/js';
+
+		return [
+			'syncUrl' => $api . '?action=sync',
+			'priceUrl' => $api . '?action=update-price',
+			'unlinkUrl' => $api . '?action=unlink',
+			'refreshUrl' => $api . '?action=refresh',
+			'brandsUrl' => $api . '?action=brands',
+			'categoriesUrl' => $api . '?action=categories',
+			'attributesUrl' => $api . '?action=attributes',
+			'importUrl' => $api . '?action=import-product',
+			'linkExistingUrl' => $api . '?action=link-existing',
+			'updateStockUrl' => $api . '?action=update-stock',
+			'salePauseUrl' => $api . '?action=sale-pause',
+			'assetsJsUrl' => $adminJs . '/marketplace-admin.js',
+			'importJsUrl' => $adminJs . '/marketplace-import.js',
+			'settingsUrl' => Admin::url('marketplace-settings'),
+			'productsUrl' => Admin::url('marketplace-products'),
+			'ordersUrl' => Admin::url('marketplace-orders'),
+			'questionsUrl' => Admin::url('marketplace-questions'),
+			'logsUrl' => Admin::url('marketplace-logs'),
+			'helpUrl' => Admin::url('marketplace-help'),
+			'cronOrdersUrl' => $api . '?action=cron&type=orders&token=' . urlencode((string) Settings::get('SHOP_TOKEN')),
+			'cronQuestionsUrl' => $api . '?action=cron&type=questions&token=' . urlencode((string) Settings::get('SHOP_TOKEN')),
+		];
 	}
 
 	public static function urls(): array
 	{
-		$urls = Trendyol\TrendyolAdminPages::commonUrls();
+		$urls = self::commonUrls();
 		$domain = rtrim((string) Settings::get('DOMAIN'), '/') . '/';
 		$api = rtrim($domain, '/') . '/api/marketplace.php';
 		$token = urlencode((string) Settings::get('SHOP_TOKEN'));
@@ -311,162 +313,117 @@ class Marketplace
 
 	public static function renderProductPanelHtml(int $idProduct, string $platform = 'trendyol'): string
 	{
-		global $smarty;
+		$provider = self::provider($platform);
 
-		if ($idProduct <= 0) {
-			return '';
-		}
-
-		if ($platform === 'hepsiburada') {
-			$vars = Hepsiburada\HepsiburadaAdminPages::productPanelVars($idProduct);
-			$tpl = 'admin/marketplace/product_panel_hepsiburada.tpl';
-		} elseif ($platform === 'n11') {
-			$vars = N11\N11AdminPages::productPanelVars($idProduct);
-			$tpl = 'admin/marketplace/product_panel_n11.tpl';
-		} elseif ($platform === 'prestashop') {
-			$vars = Prestashop\PrestashopAdminPages::productPanelVars($idProduct);
-			$tpl = 'admin/marketplace/product_panel_prestashop.tpl';
-		} elseif ($platform === 'frisay') {
-			$vars = Frisay\FrisayAdminPages::productPanelVars($idProduct);
-			$tpl = 'admin/marketplace/product_panel_frisay.tpl';
-		} else {
-			$vars = Trendyol\TrendyolAdminPages::productPanelVars($idProduct);
-			$tpl = 'admin/marketplace/product_panel.tpl';
-		}
-
-		$previous = [];
-
-		foreach ($vars as $key => $value) {
-			$previous[$key] = $smarty->getTemplateVars($key);
-			$smarty->assign($key, $value);
-		}
-
-		$html = $smarty->fetch($tpl) ?: '';
-
-		foreach ($previous as $key => $value) {
-			if ($value === null) {
-				$smarty->clearAssign($key);
-			} else {
-				$smarty->assign($key, $value);
-			}
-		}
-
-		return $html;
+		return $idProduct > 0 && $provider !== null ? $provider->renderMarketplaceProductPanelHtml($idProduct) : '';
 	}
 
-	/**
-	 * @param array<string, mixed> $row
-	 * @return array<string, mixed>
-	 */
+	public static function catalogCriteria(string $query, string $filter, array $catalogFilters = []): array
+	{
+		$where = [];
+		$params = [];
+
+		$providers = self::providers();
+		if ($query !== '') {
+			$search = ['p.product_name LIKE ?', 'p.barcode LIKE ?', 'p.stock_code LIKE ?'];
+			$params = array_fill(0, 3, '%' . $query . '%');
+			foreach ($providers as $provider) {
+				$criteria = $provider->getMarketplaceCatalogSearch($query);
+				if ($criteria !== []) {
+					$search[] = $criteria[0];
+					$params = array_merge($params, $criteria[1]);
+				}
+			}
+			$where[] = '(' . implode(' OR ', $search) . ')';
+		}
+
+		if (($catalogFilters['stock_code'] ?? '') !== '') {
+			$where[] = 'p.stock_code LIKE ?';
+			$params[] = '%' . $catalogFilters['stock_code'] . '%';
+		}
+		foreach (['category' => 'id_category', 'brand' => 'id_brand'] as $key => $column) {
+			if (!empty($catalogFilters[$key])) {
+				$where[] = 'p.' . $column . ' = ?';
+				$params[] = (int) $catalogFilters[$key];
+			}
+		}
+		if (in_array($catalogFilters['active'] ?? null, ['0', '1'], true)) {
+			$where[] = 'p.active = ?';
+			$params[] = (int) $catalogFilters['active'];
+		}
+
+		if ($filter === 'linked' || $filter === 'unlinked') {
+			$conditions = [];
+			foreach ($providers as $provider) {
+				$condition = $provider->getMarketplaceCatalogLinkCondition();
+				if ($condition !== null) {
+					$conditions[] = $condition;
+				}
+			}
+			$links = $conditions === [] ? '0 = 1' : implode(' OR ', $conditions);
+			$where[] = ($filter === 'unlinked' ? 'NOT ' : '') . '(' . $links . ')';
+		}
+
+		return [$where === [] ? '' : ' WHERE ' . implode(' AND ', $where), $params];
+	}
+
 	public static function enrichCatalogRow(array $row): array
 	{
-		$idProduct = (int) ($row['id_product'] ?? 0);
-		$row['ty_linked'] = !empty($row['ty_linked']) || trim((string) ($row['ty_barcode'] ?? '')) !== '';
-		$row['ty_paused'] = strtolower(trim((string) ($row['ty_last_status'] ?? ''))) === 'paused';
+		$idProduct = (int) $row['id_product'];
 		$row['edit_url'] = Admin::url('product?id=' . $idProduct);
 		$cost = (float) ($row['cost'] ?? 0);
-
-		$hb = $idProduct > 0 ? Hepsiburada\ProductSyncService::findMapping($idProduct) : null;
-		$row['hb_linked'] = Hepsiburada\ProductSyncService::isLinked($hb);
-		$row['hb_sale_price'] = (float) ($hb['sale_price'] ?? 0);
-		$row['hb_merchant_sku'] = (string) ($hb['merchant_sku'] ?? '');
-
-		$n11 = $idProduct > 0 ? N11\ProductSyncService::findMapping($idProduct) : null;
-		$row['n11_linked'] = N11\ProductSyncService::isLinked($n11);
-		$row['n11_sale_price'] = (float) ($n11['sale_price'] ?? 0);
-		$row['n11_stock_code'] = (string) ($n11['stock_code'] ?? '');
-
-		$ps = $idProduct > 0 ? Prestashop\ProductSyncService::findMapping($idProduct) : null;
-		$row['ps_linked'] = Prestashop\ProductSyncService::isLinked($ps);
-		$row['ps_sale_price'] = (float) ($ps['sale_price'] ?? 0);
-		$row['ps_product_id'] = (int) ($ps['ps_product_id'] ?? 0);
-
-		$frisay = $idProduct > 0 ? Frisay\ProductSyncService::findMapping($idProduct) : null;
-		$row['frisay_linked'] = Frisay\ProductSyncService::isLinked($frisay);
-		$row['frisay_sale_price'] = (float) ($frisay['sale_price'] ?? 0);
-		$row['frisay_remote_id'] = (int) ($frisay['remote_id'] ?? 0);
-
-		$row['stock'] = round((float) ($row['stock'] ?? 0), 2);
+		$row['cost_formatted'] = Tools::displayPrice($cost);
+		$row['stock'] = round((float) Product::getStock($row), 2);
 		$row['stock_formatted'] = Tools::displayStock($row['stock']);
-		$row['price_formatted'] = $row['price_formatted'] ?? Tools::displayPrice((float) ($row['price'] ?? 0));
+		$row['price_formatted'] = Tools::displayPrice((float) ($row['price'] ?? 0));
+		$row['image_url'] = Product::getImageUrl(isset($row['id_image']) ? (int) $row['id_image'] : null);
 		$row['vat'] = (float) ($row['vat'] ?? 20);
-		$row['has_variations'] = class_exists('ProductVariation') && $idProduct > 0
-			? ProductVariation::hasVariations($idProduct)
-			: false;
+		$row['has_variations'] = class_exists('ProductVariation') && ProductVariation::hasVariations($idProduct);
+		$row['stock_editable'] = !$row['has_variations'] && !Product::isPackProduct($row)
+			&& !(VirtualProduct::isVirtualProduct($row) && VirtualProduct::getKind($row) === 'license');
 		$row['variation_chips'] = [];
 
-		if ($row['has_variations']) {
-			foreach (ProductVariation::getByProduct($idProduct, true) as $variation) {
-				$row['variation_chips'][] = [
-					'label' => ProductVariation::formatLabel($variation),
-					'stock' => (int) ($variation['stock'] ?? 0),
-				];
-			}
+		foreach (ProductVariation::getByProduct($idProduct, true) as $variation) {
+			$row['variation_chips'][] = [
+				'id' => (int) $variation['id_variation'],
+				'label' => ProductVariation::formatLabel($variation),
+				'stock' => (float) ($variation['stock'] ?? 0),
+				'stock_formatted' => Tools::displayStock($variation['stock'] ?? 0),
+			];
 		}
 
 		$row['listings'] = [];
-		$channels = [
-			['key' => 'trendyol', 'linked' => !empty($row['ty_linked']), 'price' => (float) ($row['ty_sale_price'] ?? 0), 'url' => (string) ($row['ty_product_url'] ?? ''), 'paused' => !empty($row['ty_paused']), 'status' => (string) ($row['ty_last_status'] ?? '')],
-			['key' => 'hepsiburada', 'linked' => !empty($row['hb_linked']), 'price' => (float) $row['hb_sale_price'], 'url' => '', 'paused' => false, 'status' => ''],
-			['key' => 'n11', 'linked' => !empty($row['n11_linked']), 'price' => (float) $row['n11_sale_price'], 'url' => '', 'paused' => false, 'status' => ''],
-			['key' => 'prestashop', 'linked' => !empty($row['ps_linked']), 'price' => (float) $row['ps_sale_price'], 'url' => '', 'paused' => false, 'status' => ''],
-			['key' => 'frisay', 'linked' => !empty($row['frisay_linked']), 'price' => (float) $row['frisay_sale_price'], 'url' => '', 'paused' => false, 'status' => ''],
-		];
-
-		foreach ($channels as $ch) {
-			if (empty($ch['linked'])) {
+		$row['panels'] = [];
+		foreach (self::providers() as $key => $provider) {
+			$mapping = $provider->getMarketplaceProductListing($idProduct);
+			$modalId = 'mp-modal-' . $key . '-' . $idProduct;
+			$html = $provider->renderMarketplaceProductPanelHtml($idProduct);
+			if ($html !== '') {
+				$row['panels'][$key] = [
+					'id' => $modalId,
+					'label' => $provider->getMarketplaceLabel(),
+					'html' => $html,
+					'linked' => $mapping !== null,
+				];
+			}
+			if ($mapping === null) {
 				continue;
 			}
 
-			$price = (float) $ch['price'];
-			$profitPct = null;
-
-			if ($price > 0) {
-				$profitPct = round((($price - $cost) / $price) * 100, 0);
-			}
-
-			$status = 'sale';
-
-			if (!empty($ch['paused']) || $ch['status'] === 'paused') {
-				$status = 'paused';
-			} elseif (in_array($ch['status'], ['pending', 'failed'], true)) {
-				$status = $ch['status'] === 'failed' ? 'closed' : 'pending';
-			}
+			$price = (float) ($mapping['sale_price'] ?? 0);
+			$status = strtolower((string) ($mapping['last_status'] ?? ''));
 
 			$row['listings'][] = [
-				'platform' => $ch['key'],
-				'label' => (string) (self::PLATFORMS[$ch['key']]['label'] ?? $ch['key']),
-				'price' => $price,
+				'platform' => $key,
+				'label' => $provider->getMarketplaceLabel(),
 				'price_formatted' => $price > 0 ? number_format($price, 2, ',', '.') . ' ₺' : '—',
-				'profit_pct' => $profitPct,
-				'status' => $status,
-				'product_url' => $ch['url'],
-				'modal_id' => self::listingModalId($ch['key'], $idProduct),
+				'status' => $status === 'failed' ? 'closed' : (in_array($status, ['paused', 'pending'], true) ? $status : 'sale'),
+				'product_url' => (string) ($mapping['product_url'] ?? ''),
+				'modal_id' => $html === '' ? '' : $modalId,
 			];
 		}
 
 		return $row;
-	}
-
-	private static function listingModalId(string $platform, int $idProduct): string
-	{
-		if ($platform === 'trendyol') {
-			return 'mp-modal-' . $idProduct;
-		}
-
-		if ($platform === 'hepsiburada') {
-			return 'mp-modal-hb-' . $idProduct;
-		}
-
-		if ($platform === 'n11') {
-			return 'mp-modal-n11-' . $idProduct;
-		}
-
-		if ($platform === 'prestashop') {
-			return 'mp-modal-ps-' . $idProduct;
-		}
-
-		return 'mp-modal-frisay-' . $idProduct;
 	}
 
 	/**
@@ -482,38 +439,14 @@ class Marketplace
 			return $results;
 		}
 
-		if ($excludePlatform !== 'trendyol' && self::isPlatformActive('trendyol') && self::isTrendyolConfigured()) {
-			$mapping = Trendyol\ProductSyncService::findMapping($idProduct);
-			if ($mapping && Trendyol\ProductSyncService::isLinked($mapping)) {
-				$results['trendyol'] = Trendyol\ProductSyncService::updatePriceStock($idProduct);
+		foreach (self::providers() as $platform => $provider) {
+			if ($platform === $excludePlatform || !$provider->isMarketplaceConfigured()) {
+				continue;
 			}
-		}
 
-		if ($excludePlatform !== 'hepsiburada' && self::isPlatformActive('hepsiburada') && self::isPlatformConfigured('hepsiburada')) {
-			$mapping = Hepsiburada\ProductSyncService::findMapping($idProduct);
-			if ($mapping && Hepsiburada\ProductSyncService::isLinked($mapping)) {
-				$results['hepsiburada'] = Hepsiburada\ProductSyncService::updatePriceStock($idProduct);
-			}
-		}
-
-		if ($excludePlatform !== 'n11' && self::isPlatformActive('n11') && self::isPlatformConfigured('n11')) {
-			$mapping = N11\ProductSyncService::findMapping($idProduct);
-			if ($mapping && N11\ProductSyncService::isLinked($mapping)) {
-				$results['n11'] = N11\ProductSyncService::updatePriceStock($idProduct);
-			}
-		}
-
-		if ($excludePlatform !== 'prestashop' && self::isPlatformActive('prestashop') && self::isPlatformConfigured('prestashop')) {
-			$mapping = Prestashop\ProductSyncService::findMapping($idProduct);
-			if ($mapping && Prestashop\ProductSyncService::isLinked($mapping)) {
-				$results['prestashop'] = Prestashop\ProductSyncService::updatePriceStock($idProduct);
-			}
-		}
-
-		if ($excludePlatform !== 'frisay' && self::isPlatformActive('frisay') && self::isPlatformConfigured('frisay')) {
-			$mapping = Frisay\ProductSyncService::findMapping($idProduct);
-			if ($mapping && Frisay\ProductSyncService::isLinked($mapping)) {
-				$results['frisay'] = Frisay\ProductSyncService::updatePriceStock($idProduct);
+			$result = $provider->syncMarketplaceStock($idProduct);
+			if ($result !== null) {
+				$results[$platform] = $result;
 			}
 		}
 

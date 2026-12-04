@@ -48,9 +48,12 @@
 		<div class="pe-tabs-layout">
 			<nav class="pe-tabs-nav" role="tablist" aria-label="{'Product editor'|adminT}">
 				<button type="button" class="pe-tab-btn pe-tab-btn--active" role="tab" aria-selected="true" aria-controls="pePaneGeneral" data-tab="general">{'General'|adminT}</button>
+				<button type="button" class="pe-tab-btn" role="tab" aria-selected="false" aria-controls="pePaneSeo" data-tab="seo">{'SEO'|adminT}</button>
 				<button type="button" class="pe-tab-btn" role="tab" aria-selected="false" aria-controls="pePaneDetail" data-tab="detail">{'Product details'|adminT}</button>
+				{if $adminHooks.admin_product_tab}{$adminHooks.admin_product_tab nofilter}{/if}
 				<button type="button" class="pe-tab-btn" role="tab" aria-selected="false" aria-controls="pePanePricing" data-tab="pricing">{'Price & stock'|adminT}</button>
 				<button type="button" class="pe-tab-btn" role="tab" aria-selected="false" aria-controls="pePaneMedia" data-tab="media">{'Images'|adminT}</button>
+				<button type="button" class="pe-tab-btn" role="tab" aria-selected="false" aria-controls="pePaneFiles" data-tab="files">{'Files and links'|adminT}</button>
 				{if !$isNew}
 				<button type="button" class="pe-tab-btn" role="tab" aria-selected="false" aria-controls="pePaneLog" data-tab="log">{'Log'|adminT}</button>
 				{/if}
@@ -62,8 +65,8 @@
 					<div class="pe-card pe-lang-tabs">
 						<div class="pe-card-head">
 							<div>
-								<h2>{'Product name &amp; URL'|adminT}</h2>
-								<p>{'Name and slug are per language.'|adminT}</p>
+								<h2>{'Product name'|adminT}</h2>
+								<p>{'Product name is saved per language.'|adminT}</p>
 							</div>
 						</div>
 
@@ -78,16 +81,8 @@
 						<div class="tab-content">
 							{foreach $productLangForms as $langCode => $langForm}
 							<div class="tab-pane fade{if $langForm@first} show active{/if}" id="product-general-pane-{$langCode|escape}" role="tabpanel">
-								<div class="row g-3">
-									<div class="col-md-8">
-										<label class="form-label">{'Product name'|adminT} ({$langForm.label|escape}){if $langForm@first} *{/if}</label>
-										<input type="text" name="langs[{$langCode|escape}][product_name]" class="form-control"{if $langForm@first} required{/if} value="{$langForm.product_name|escape}">
-									</div>
-									<div class="col-md-4">
-										<label class="form-label">URL Slug</label>
-										<input type="text" name="langs[{$langCode|escape}][product_link]" class="form-control" value="{$langForm.product_link|escape}" placeholder="{'Leave blank for automatic'|adminT}">
-									</div>
-								</div>
+								<label class="form-label">{'Product name'|adminT} ({$langForm.label|escape}){if $langForm@first} *{/if}</label>
+								<input type="text" name="langs[{$langCode|escape}][product_name]" class="form-control js-product-name"{if $langForm@first} required{/if} data-lang="{$langCode|escape}" value="{$langForm.product_name|escape}">
 							</div>
 							{/foreach}
 						</div>
@@ -97,7 +92,7 @@
 						<div class="pe-card-head">
 							<div>
 								<h2>{'Product content'|adminT}</h2>
-								<p>{'Short/long description and SEO fields are per language.'|adminT}</p>
+								<p>{'Short and long description are per language.'|adminT}</p>
 							</div>
 						</div>
 
@@ -115,15 +110,7 @@
 								<div class="row g-3">
 									<div class="col-12">
 										<label class="form-label">{'Short description'|adminT}</label>
-										<textarea name="langs[{$langCode|escape}][short_description]" class="form-control" rows="2" maxlength="512">{$langForm.short_description|default:''|escape}</textarea>
-									</div>
-									<div class="col-md-5">
-										<label class="form-label">{'Meta title'|adminT}</label>
-										<input type="text" name="langs[{$langCode|escape}][meta_title]" class="form-control" value="{$langForm.meta_title|default:''|escape}" maxlength="255">
-									</div>
-									<div class="col-md-7">
-										<label class="form-label">{'Meta description'|adminT}</label>
-										<textarea name="langs[{$langCode|escape}][meta_description]" class="form-control" rows="1" maxlength="512">{$langForm.meta_description|default:''|escape}</textarea>
+										<textarea name="langs[{$langCode|escape}][short_description]" class="form-control js-product-short-desc" rows="2" maxlength="512" data-lang="{$langCode|escape}">{$langForm.short_description|default:''|escape}</textarea>
 									</div>
 									<div class="col-12">
 										<label class="form-label">{'Long description'|adminT}{if $langForm@first} *{/if}</label>
@@ -163,7 +150,7 @@
 								<div class="input-group">
 									<select name="id_category" id="productCategorySelect" class="form-select" required>
 										{foreach $categoryOptions as $cat}
-										<option value="{$cat.id_category}"{if $product.id_category == $cat.id_category} selected{/if}>{$cat.category_name|escape}</option>
+										<option value="{$cat.id_category}" data-category-link="{$cat.category_link|default:''|escape}"{if $product.id_category == $cat.id_category} selected{/if}>{$cat.category_name|escape}</option>
 										{/foreach}
 									</select>
 									<button type="button" class="btn btn-outline-secondary" id="quickAddCategoryBtn" title="Kategori ekle" aria-label="Kategori ekle">+</button>
@@ -202,6 +189,57 @@
 								</div>
 								<div class="form-text">{'Default category is chosen above. Tick others to list this product on those category pages too.'|adminT}</div>
 							</div>
+						</div>
+					</div>
+				</div>
+
+				{* ── SEO ── *}
+				<div class="pe-tab-pane" id="pePaneSeo" role="tabpanel" data-tab="seo">
+					<div class="pe-card pe-lang-tabs">
+						<div class="pe-card-head">
+							<div>
+								<h2>{'SEO'|adminT}</h2>
+								<p>{'URL slug and meta fields are per language.'|adminT}</p>
+							</div>
+						</div>
+
+						<ul class="nav nav-tabs mb-3" role="tablist">
+							{foreach $productLangForms as $langCode => $langForm}
+							<li class="nav-item" role="presentation">
+								<button class="nav-link{if $langForm@first} active{/if}" data-bs-toggle="tab" data-bs-target="#product-seo-pane-{$langCode|escape}" type="button" role="tab">{$langForm.label|escape}</button>
+							</li>
+							{/foreach}
+						</ul>
+
+						<div class="tab-content">
+							{foreach $productLangForms as $langCode => $langForm}
+							<div class="tab-pane fade{if $langForm@first} show active{/if}" id="product-seo-pane-{$langCode|escape}" role="tabpanel" data-seo-lang="{$langCode|escape}">
+								<div class="row g-3">
+									<div class="col-12">
+										<label class="form-label">{'URL slug'|adminT}</label>
+										<input type="text" name="langs[{$langCode|escape}][product_link]" class="form-control js-seo-slug" data-lang="{$langCode|escape}" value="{$langForm.product_link|escape}" placeholder="{'Leave blank for automatic'|adminT}">
+									</div>
+									<div class="col-12">
+										<label class="form-label">{'Meta title'|adminT}</label>
+										<input type="text" name="langs[{$langCode|escape}][meta_title]" class="form-control js-seo-meta-title" data-lang="{$langCode|escape}" value="{$langForm.meta_title|default:''|escape}" maxlength="255" placeholder="{$langForm.product_name|escape}">
+										<div class="form-text">{'If empty, the product name is used in search results.'|adminT}</div>
+									</div>
+									<div class="col-12">
+										<label class="form-label">{'Meta description'|adminT}</label>
+										<textarea name="langs[{$langCode|escape}][meta_description]" class="form-control js-seo-meta-desc" data-lang="{$langCode|escape}" rows="3" maxlength="512" placeholder="{$langForm.short_description|default:''|escape}">{$langForm.meta_description|default:''|escape}</textarea>
+										<div class="form-text">{'If empty, the short description is used in search results.'|adminT}</div>
+									</div>
+									<div class="col-12">
+										<p class="form-label mb-2">{'Google search preview'|adminT}</p>
+										<div class="pe-google-preview js-google-preview" data-lang="{$langCode|escape}" aria-live="polite">
+											<div class="pe-google-preview__title js-google-preview-title"></div>
+											<div class="pe-google-preview__url js-google-preview-url"></div>
+											<div class="pe-google-preview__desc js-google-preview-desc"></div>
+										</div>
+									</div>
+								</div>
+							</div>
+							{/foreach}
 						</div>
 					</div>
 				</div>
@@ -374,7 +412,7 @@
 								<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
 									<div>
 										<h2 class="h6 mb-1">{'Product options'|adminT}</h2>
-										<p class="text-muted small mb-0">{'Does not affect stock; customer selects on the product page (e.g. Size, Drink).'|adminT}</p>
+										<p class="text-muted small mb-0">{'Product options are for the restaurant theme only. They do not affect stock or price. On the product page the customer picks preferences — for example spicy or mild, with or without sauce.'|adminT}</p>
 									</div>
 									<button type="button" class="btn btn-sm btn-outline-dark" id="addOptionGroup">{'+ Add option group'|adminT}</button>
 								</div>
@@ -454,6 +492,12 @@
 							<div class="col-md-3">
 								<label class="form-label" for="productOldPrice">{'Old price'|adminT}</label>
 								<input type="text" id="productOldPrice" name="old_price" class="form-control" value="{$product.old_price|escape}">
+								<label class="form-label mt-2" for="variationDiscountMode">{'Variation discount calculation'|adminT}</label>
+								<select id="variationDiscountMode" name="variation_discount_mode" class="form-select" aria-describedby="variationDiscountHelp">
+									<option value="amount"{if $product.variation_discount_mode|default:'amount' == 'amount'} selected{/if}>{'Same amount'|adminT}</option>
+									<option value="percentage"{if $product.variation_discount_mode|default:'amount' == 'percentage'} selected{/if}>{'Same percentage'|adminT}</option>
+								</select>
+								<div id="variationDiscountHelp" class="form-text">{'The sale price and old price determine the discount shown for all variations.'|adminT}</div>
 							</div>
 							<div class="col-md-3">
 								<label class="form-label">{'Tax (VAT)'|adminT}</label>
@@ -553,10 +597,25 @@
 						</div>
 						<input type="url" id="productVideo" name="product_video" class="form-control" value="{$product.product_video|default:''|escape}" placeholder="https://www.youtube.com/watch?v=...">
 					</div>
+				</div>
 
-					{if $adminHooks.admin_product_button}
-					<div class="pe-card">{$adminHooks.admin_product_button nofilter}</div>
-					{/if}
+				{if $adminHooks.admin_product_pane}{$adminHooks.admin_product_pane nofilter}{/if}
+
+				{* ── Files & links (module hooks) ── *}
+				<div class="pe-tab-pane" id="pePaneFiles" role="tabpanel" data-tab="files">
+					<div class="pe-card">
+						<div class="pe-card-head">
+							<div>
+								<h2>{'Files and links'|adminT}</h2>
+								<p>{'Downloadable files, product logo and custom link buttons for the storefront.'|adminT}</p>
+							</div>
+						</div>
+						{if $adminHooks.admin_product_button}
+							{$adminHooks.admin_product_button nofilter}
+						{else}
+							<p class="text-muted mb-0">{'Enable a module that uses the admin product hook (e.g. Product Files) to manage files and links here.'|adminT}</p>
+						{/if}
+					</div>
 				</div>
 
 				{* ── Log ── *}
@@ -636,7 +695,9 @@
 </div>
 
 {if !$isNew}
-<div class="modal fade ml-modal" id="adminMediaLibraryModal" tabindex="-1" aria-labelledby="adminMediaLibraryTitle" aria-hidden="true">
+<div class="modal fade ml-modal" id="adminMediaLibraryModal" tabindex="-1" aria-labelledby="adminMediaLibraryTitle" aria-hidden="true"
+	data-media-api="{$domain}api/admin-media.php"
+	data-token="{$adminToken|escape}">
 	<div class="modal-dialog modal-dialog-centered modal-xl">
 		<div class="modal-content">
 			<div class="modal-header">
@@ -653,10 +714,11 @@
 					<button type="button" class="btn btn-sm btn-outline-secondary" data-ml-mkdir title="{'New folder'|adminT}">
 						{'+ Folder'|adminT}
 					</button>
-					<button type="button" class="btn btn-sm btn-outline-secondary" data-ml-home-media title="{'Media folder'|adminT}">
+					<button type="button" class="btn btn-sm btn-outline-secondary" data-ml-home="media" title="{'Media folder'|adminT}">
 						Medya
 					</button>
-					<input type="file" data-ml-upload accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
+					<button type="button" class="btn btn-sm btn-outline-secondary" data-ml-home="document">{'Document folder'|adminT}</button>
+					<input type="file" data-ml-upload accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.zip,.txt,.doc,.docx" multiple hidden>
 				</div>
 				<div class="ml-toolbar-group ms-auto">
 					<span class="ml-toolbar-label">{'Filters'|adminT}</span>
@@ -686,6 +748,7 @@
 				</div>
 				<div class="ml-footer-actions">
 					<button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">{'Cancel'|adminT}</button>
+					<button type="button" class="btn btn-dark btn-sm d-none" data-ml-confirm disabled>{'Select'|adminT}</button>
 					<button type="button" class="btn btn-dark btn-sm" data-ml-attach disabled>{'Add selected to product'|adminT}</button>
 				</div>
 			</div>
@@ -750,6 +813,7 @@
 <script src="{$domain}templates/admin/js/product-variations.js?v={$smarty.now}"></script>
 <script src="{$domain}templates/admin/js/product-options.js?v={$smarty.now}"></script>
 <script src="{$domain}templates/admin/js/product-images.js?v={$smarty.now}"></script>
+<script src="{$domain}templates/admin/js/media-picker.js?v={$smarty.now}"></script>
 <script>
 window.productCatalogQuickConfig = {
 	adminUrl: '{$adminUrl|escape:'javascript'}product{if !$isNew}?id={$idProduct}{/if}',
@@ -876,6 +940,102 @@ window.productCatalogQuickConfig = {
 			}
 		});
 	});
+
+	var shopDomain = {$domain|@json_encode nofilter};
+	var productId = {$idProduct|default:0};
+
+	function truncatePreviewText(str, max) {
+		str = String(str || '').trim();
+		if (str.length <= max) {
+			return str;
+		}
+		return str.slice(0, max - 1).trim() + '\u2026';
+	}
+
+	function seoSlugPart(lang) {
+		var slugEl = document.querySelector('.js-seo-slug[data-lang="' + lang + '"]');
+		var slug = slugEl ? slugEl.value.trim() : '';
+		if (slug) {
+			return slug;
+		}
+		var nameEl = document.querySelector('.js-product-name[data-lang="' + lang + '"]');
+		var name = nameEl ? nameEl.value.trim() : '';
+		if (!name) {
+			return 'ornek-urun';
+		}
+		return name.toLowerCase()
+			.replace(/[\u0131\u0130]/g, 'i')
+			.replace(/[\u015f\u015e]/g, 's')
+			.replace(/[\u011f\u011e]/g, 'g')
+			.replace(/[\u00fc\u00dc]/g, 'u')
+			.replace(/[\u00f6\u00d6]/g, 'o')
+			.replace(/[\u00e7\u00c7]/g, 'c')
+			.replace(/[^a-z0-9]+/g, '-')
+			.replace(/^-+|-+$/g, '')
+			.replace(/-+/g, '-') || 'ornek-urun';
+	}
+
+	function updateGooglePreview(lang) {
+		var preview = document.querySelector('.js-google-preview[data-lang="' + lang + '"]');
+		if (!preview) {
+			return;
+		}
+		var titleEl = preview.querySelector('.js-google-preview-title');
+		var urlEl = preview.querySelector('.js-google-preview-url');
+		var descEl = preview.querySelector('.js-google-preview-desc');
+		var metaTitle = document.querySelector('.js-seo-meta-title[data-lang="' + lang + '"]');
+		var metaDesc = document.querySelector('.js-seo-meta-desc[data-lang="' + lang + '"]');
+		var productName = document.querySelector('.js-product-name[data-lang="' + lang + '"]');
+		var shortDesc = document.querySelector('.js-product-short-desc[data-lang="' + lang + '"]');
+		var title = (metaTitle && metaTitle.value.trim()) || (productName && productName.value.trim()) || '';
+		var desc = (metaDesc && metaDesc.value.trim()) || (shortDesc && shortDesc.value.trim()) || '';
+		var catSelect = document.getElementById('productCategorySelect');
+		var catLink = 'kategori';
+		if (catSelect && catSelect.selectedIndex >= 0) {
+			var opt = catSelect.options[catSelect.selectedIndex];
+			catLink = opt.getAttribute('data-category-link') || catLink;
+		}
+		var idPart = productId > 0 ? productId : 123;
+		var displayUrl = shopDomain.replace(/\/$/, '') + '/' + catLink + '/' + seoSlugPart(lang) + '-' + idPart;
+		if (titleEl) {
+			titleEl.textContent = truncatePreviewText(title, 60);
+		}
+		if (urlEl) {
+			urlEl.textContent = truncatePreviewText(displayUrl, 78);
+		}
+		if (descEl) {
+			descEl.textContent = truncatePreviewText(desc, 160);
+		}
+	}
+
+	function refreshAllGooglePreviews() {
+		document.querySelectorAll('.js-google-preview[data-lang]').forEach(function (el) {
+			updateGooglePreview(el.getAttribute('data-lang'));
+		});
+	}
+
+	if (productForm) {
+		productForm.addEventListener('input', function (e) {
+			var t = e.target;
+			if (!t || !t.classList) {
+				return;
+			}
+			if (t.classList.contains('js-seo-meta-title') || t.classList.contains('js-seo-meta-desc')
+				|| t.classList.contains('js-seo-slug') || t.classList.contains('js-product-name')
+				|| t.classList.contains('js-product-short-desc')) {
+				var lang = t.getAttribute('data-lang');
+				if (lang) {
+					updateGooglePreview(lang);
+				}
+			}
+		});
+		productForm.addEventListener('change', function (e) {
+			if (e.target && e.target.id === 'productCategorySelect') {
+				refreshAllGooglePreviews();
+			}
+		});
+	}
+	refreshAllGooglePreviews();
 
 	function refreshCombinationsTab() {
 		var show = !!(hasVariationsEl && hasVariationsEl.checked && typeEl

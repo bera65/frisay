@@ -1142,13 +1142,14 @@ class PsWebService
 			self::respondProductImageList($productId);
 		}
 
-		$file = dirname(__DIR__) . '/img/products/' . $imageId . '.jpg';
+		$file = ImageWebp::resolveProductImagePath($imageId);
 
-		if (!is_file($file)) {
+		if ($file === null) {
 			self::fail(404, 'Image not found');
 		}
 
-		header('Content-Type: image/jpeg');
+		$ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+		header('Content-Type: ' . ImageWebp::mimeForExtension($ext));
 		header('Content-Length: ' . (string) filesize($file));
 		readfile($file);
 		exit;

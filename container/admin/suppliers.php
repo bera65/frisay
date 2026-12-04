@@ -22,10 +22,12 @@
 	$activeFilter = ($activeRaw === '' || $activeRaw === false || $activeRaw === null)
 		? -1
 		: (int) $activeRaw;
+	$supplierSearch = trim((string) Tools::getValue('q'));
 
 	$smarty->assign([
-		'suppliers' => Supplier::getAdminList($activeFilter),
+		'suppliers' => Supplier::getAdminList($activeFilter, 100, 0, $supplierSearch),
 		'activeFilter' => $activeFilter,
+		'supplierSearch' => $supplierSearch,
 		'sonuc' => $sonuc,
 	]);
 

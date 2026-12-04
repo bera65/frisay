@@ -25,6 +25,11 @@ try {
 	$db->exec("SET CHARACTER SET utf8mb4");
 	$db->exec("SET COLLATION_CONNECTION = 'utf8mb4_unicode_ci'");
 } catch (PDOException $e) {
+	if (class_exists('ErrorPage', false)) {
+		ErrorPage::handleException($e, 503);
+		exit;
+	}
+
 	if (App::isDebug()) {
 		echo 'Connection failed: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
 	} else {

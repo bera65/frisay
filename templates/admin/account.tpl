@@ -1,164 +1,126 @@
 {if $flash}
 	<div class="toast-container position-fixed bottom-0 end-0 p-4" style="z-index:9999;">
 		<div class="toast frisay-toast {$flashType|default:'success'} show" role="alert">
-			<div class="toast-icon">
-				<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
-			</div>
-			<div class="toast-body p-0">
-				<div class="toast-message">{$flash|escape}</div>
-			</div>
+			<div class="toast-body p-0"><div class="toast-message">{$flash|escape}</div></div>
 			<button class="btn-close btn-close-white" data-bs-dismiss="toast"></button>
 		</div>
 	</div>
 {/if}
+{if $demoMode}<div class="alert alert-warning mb-3"><strong>{'Demo mode'|adminT}</strong> {'Demo mode: some edits are not allowed'|adminT}</div>{/if}
 
-{if $demoMode}
-<div class="alert alert-warning mb-4" role="alert">
-	<strong>{'Demo mode'|adminT}</strong>
-	{'Demo mode: some edits are not allowed'|adminT}
+{if $accountNew || $editAdmin}
+<div class="admin-panel p-3">
+	<div class="d-flex justify-content-between align-items-center mb-3">
+		<h2 class="h6 mb-0">{if $accountNew}Yeni admin ekle{else}Admini düzenle{/if}</h2>
+		<a href="{$adminUrl}account">Listeye dön</a>
+	</div>
+	<form method="post" action="{$adminUrl}account">
+		<input type="hidden" name="saveAccount" value="1">
+		<input type="hidden" name="token" value="{$adminToken|escape}">
+		<input type="hidden" name="id_admin" value="{if $editAdmin}{$editAdmin.id_admin}{else}0{/if}">
+		<div class="row g-3">
+			<div class="col-md-6">
+				<label class="form-label">Ad soyad</label>
+				<input class="form-control" name="full_name" required maxlength="128" value="{if $editAdmin}{$editAdmin.full_name|escape}{/if}"{if $demoMode} disabled{/if}>
+			</div>
+			<div class="col-md-6">
+				<label class="form-label">E-posta</label>
+				<input class="form-control" type="email" name="email" required maxlength="128" value="{if $editAdmin}{$editAdmin.email|escape}{/if}"{if $demoMode} disabled{/if}>
+			</div>
+		</div>
+		<h3 class="h6 mt-4 mb-3">{if $editAdmin && $editAdmin.is_self}Şifreyi değiştir{else}Şifre ver{/if}</h3>
+		<p class="text-muted small">{if $accountNew}Bu hesap için bir şifre belirleyin.{else}Boş bırakırsanız şifre değişmez.{/if}</p>
+		<div class="row g-3">
+			{if $editAdmin && $editAdmin.is_self}
+			<div class="col-md-4">
+				<label class="form-label">Mevcut şifre</label>
+				<input class="form-control" type="password" name="current_password" autocomplete="current-password"{if $demoMode} disabled{/if}>
+			</div>
+			{/if}
+			<div class="col-md-4">
+				<label class="form-label">Yeni şifre</label>
+				<input class="form-control" type="password" name="new_password" minlength="8" autocomplete="new-password"{if $accountNew} required{/if}{if $demoMode} disabled{/if}>
+			</div>
+			<div class="col-md-4">
+				<label class="form-label">Yeni şifreyi doğrula</label>
+				<input class="form-control" type="password" name="confirm_password" minlength="8" autocomplete="new-password"{if $accountNew} required{/if}{if $demoMode} disabled{/if}>
+			</div>
+		</div>
+		<button type="submit" class="btn btn-primary mt-3"{if $demoMode} disabled{/if}>Kaydet</button>
+	</form>
+</div>
+{else}
+<div class="admin-panel p-0">
+	<form method="get" action="{$adminUrl}account" class="adm-products-quick adm-products-quick--compact">
+		<input type="search" name="q" value="{$adminSearch|escape}" placeholder="Admin adı veya e-posta" aria-label="Admin adı veya e-posta">
+		<select name="active" aria-label="{'Status'|adminT}">
+			<option value="-1"{if $adminStatusFilter == -1} selected{/if}>{'Status'|adminT}</option>
+			<option value="1"{if $adminStatusFilter == 1} selected{/if}>{'Active'|adminT}</option>
+			<option value="0"{if $adminStatusFilter == 0} selected{/if}>{'Inactive'|adminT}</option>
+		</select>
+		<button type="submit" class="btn btn-primary">{'Filter'|adminT}</button>
+		{if !$demoMode}<a href="{$adminUrl}account?new=1" class="btn btn-primary">Yeni admin</a>{/if}
+	</form>
+	<div class="table-responsive adm-table-overflow">
+		<table class="table table-sm align-middle mb-0">
+			<thead>
+				<tr>
+					<th>Admin</th>
+					<th>E-posta</th>
+					<th>{'Status'|adminT}</th>
+					<th></th>
+				</tr>
+			</thead>
+			<tbody>
+				{if $adminList|@count}
+				{foreach $adminList as $adminRow}
+				<tr>
+					<td>{$adminRow.full_name|escape}{if $adminRow.is_self} <span class="badge bg-primary-subtle text-primary">Siz</span>{/if}</td>
+					<td class="text-muted">{$adminRow.email|escape}</td>
+					<td>
+						<form method="post" class="adm-status-switch mb-0">
+							<input type="hidden" name="token" value="{$adminToken|escape}">
+							<input type="hidden" name="id_admin" value="{$adminRow.id_admin}">
+							<input type="hidden" name="activate" value="{if $adminRow.active}0{else}1{/if}">
+							<input type="hidden" name="toggleAdmin" value="1">
+							<div class="form-check form-switch mb-0">
+								<input class="form-check-input" type="checkbox" role="switch"{if $adminRow.active} checked{/if}{if $demoMode || $adminRow.is_self} disabled{else} onchange="this.form.submit()"{/if} title="{if $adminRow.active}{'Active'|adminT}{else}{'Inactive'|adminT}{/if}" aria-label="{if $adminRow.active}{'Active'|adminT}{else}{'Inactive'|adminT}{/if}">
+							</div>
+						</form>
+					</td>
+					<td class="text-end text-nowrap adm-actions-cell">
+						{if !$demoMode}
+						<div class="adm-row-actions">
+							<a href="{$adminUrl}account?id={$adminRow.id_admin}" class="adm-icon-btn" title="{'Edit'|adminT}" aria-label="{'Edit'|adminT}">
+								<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>
+							</a>
+							{if !$adminRow.is_self}
+							<div class="dropdown">
+								<button type="button" class="adm-icon-btn" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" title="{'More actions'|adminT}" aria-label="{'More actions'|adminT}">
+									<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+								</button>
+								<ul class="dropdown-menu dropdown-menu-end">
+									<li>
+										<form method="post" class="m-0">
+											<input type="hidden" name="deleteAdmin" value="1">
+											<input type="hidden" name="token" value="{$adminToken|escape}">
+											<input type="hidden" name="id_admin" value="{$adminRow.id_admin}">
+											<button type="submit" class="dropdown-item text-danger js-admin-confirm" data-confirm-title="Admini sil" data-confirm-message="Bu admin hesabını silmek istediğinizden emin misiniz?">{'Delete'|adminT}</button>
+										</form>
+									</li>
+								</ul>
+							</div>
+							{/if}
+						</div>
+						{/if}
+					</td>
+				</tr>
+				{/foreach}
+				{else}
+				<tr><td colspan="4" class="text-muted">{'No records found.'|adminT}</td></tr>
+				{/if}
+			</tbody>
+		</table>
+	</div>
 </div>
 {/if}
-
-<div class="row g-4">
-	<div class="col-lg-5">
-		<form method="post" class="admin-panel p-3 mb-4"{if $demoMode} onsubmit="return false;"{/if}>
-			<input type="hidden" name="saveProfile" value="1">
-			<input type="hidden" name="token" value="{$adminToken}">
-			<h2 class="h6 mb-3">{'Profile'|adminT}</h2>
-			<p class="text-muted small mb-3">{'Update your name and email used to sign in to the admin panel.'|adminT}</p>
-
-			<div class="mb-3">
-				<label class="form-label" for="accountFullName">{'Full name'|adminT}</label>
-				<input type="text" name="full_name" id="accountFullName" class="form-control" required maxlength="128"
-					value="{$account.full_name|escape}" autocomplete="name"{if $demoMode} disabled{/if}>
-			</div>
-			<div class="mb-3">
-				<label class="form-label" for="accountEmail">{'Email'|adminT}</label>
-				<input type="email" name="email" id="accountEmail" class="form-control" required maxlength="128"
-					value="{$account.email|escape}" autocomplete="username"{if $demoMode} disabled{/if}>
-			</div>
-			<button type="submit" class="btn btn-primary btn-sm"{if $demoMode} disabled{/if}>{'Save profile'|adminT}</button>
-		</form>
-
-		<form method="post" class="admin-panel p-3 mb-4"{if $demoMode} onsubmit="return false;"{/if}>
-			<input type="hidden" name="savePassword" value="1">
-			<input type="hidden" name="token" value="{$adminToken}">
-			<h2 class="h6 mb-3">{'Change password'|adminT}</h2>
-			<p class="text-muted small mb-3">{'Password must be at least 8 characters.'|adminT}</p>
-
-			<div class="mb-3">
-				<label class="form-label" for="currentPassword">{'Current password'|adminT}</label>
-				<input type="password" name="current_password" id="currentPassword" class="form-control" required autocomplete="current-password"{if $demoMode} disabled{/if}>
-			</div>
-			<div class="mb-3">
-				<label class="form-label" for="newPassword">{'New password'|adminT}</label>
-				<input type="password" name="new_password" id="newPassword" class="form-control" required minlength="8" autocomplete="new-password"{if $demoMode} disabled{/if}>
-			</div>
-			<div class="mb-3">
-				<label class="form-label" for="confirmPassword">{'Confirm password'|adminT}</label>
-				<input type="password" name="confirm_password" id="confirmPassword" class="form-control" required minlength="8" autocomplete="new-password"{if $demoMode} disabled{/if}>
-			</div>
-			<button type="submit" class="btn btn-primary btn-sm"{if $demoMode} disabled{/if}>{'Update password'|adminT}</button>
-		</form>
-	</div>
-
-	<div class="col-lg-7">
-		<form method="post" class="admin-panel p-3 mb-4"{if $demoMode} onsubmit="return false;"{/if}>
-			<input type="hidden" name="createAdmin" value="1">
-			<input type="hidden" name="token" value="{$adminToken}">
-			<h2 class="h6 mb-3">{'Add admin'|adminT}</h2>
-			<p class="text-muted small mb-3">{'Create another admin account that can access this panel.'|adminT}</p>
-
-			<div class="row g-3">
-				<div class="col-md-6">
-					<label class="form-label" for="newFullName">{'Full name'|adminT}</label>
-					<input type="text" name="new_full_name" id="newFullName" class="form-control" required maxlength="128"{if $demoMode} disabled{/if}>
-				</div>
-				<div class="col-md-6">
-					<label class="form-label" for="newEmail">{'Email'|adminT}</label>
-					<input type="email" name="new_email" id="newEmail" class="form-control" required maxlength="128"{if $demoMode} disabled{/if}>
-				</div>
-				<div class="col-md-6">
-					<label class="form-label" for="newAdminPassword">{'Password'|adminT}</label>
-					<input type="password" name="new_password" id="newAdminPassword" class="form-control" required minlength="8" autocomplete="new-password"{if $demoMode} disabled{/if}>
-				</div>
-				<div class="col-md-6">
-					<label class="form-label" for="newAdminConfirm">{'Confirm password'|adminT}</label>
-					<input type="password" name="new_confirm_password" id="newAdminConfirm" class="form-control" required minlength="8" autocomplete="new-password"{if $demoMode} disabled{/if}>
-				</div>
-			</div>
-			<div class="mt-3">
-				<button type="submit" class="btn btn-primary btn-sm"{if $demoMode} disabled{/if}>{'Create admin'|adminT}</button>
-			</div>
-		</form>
-
-		<div class="admin-panel p-0 overflow-hidden">
-			<div class="p-3 border-bottom">
-				<h2 class="h6 mb-0">{'Admin users'|adminT}</h2>
-			</div>
-			{if $adminList|@count}
-			<div class="table-responsive">
-				<table class="table admin-table mb-0 align-middle">
-					<thead>
-						<tr>
-							<th>{'Full name'|adminT}</th>
-							<th>{'Email'|adminT}</th>
-							<th>{'Status'|adminT}</th>
-							<th class="text-end">{'Actions'|adminT}</th>
-						</tr>
-					</thead>
-					<tbody>
-						{foreach $adminList as $adminRow}
-						<tr>
-							<td>
-								<strong>{$adminRow.full_name|escape}</strong>
-								{if $adminRow.is_self}
-								<span class="badge bg-primary-subtle text-primary ms-1">{'You'|adminT}</span>
-								{/if}
-							</td>
-							<td class="text-muted">{$adminRow.email|escape}</td>
-							<td>
-								{if $adminRow.active}
-								<span class="badge bg-success">{'Active'|adminT}</span>
-								{else}
-								<span class="badge bg-secondary">{'Inactive'|adminT}</span>
-								{/if}
-							</td>
-							<td class="text-end text-nowrap">
-								{if !$adminRow.is_self && !$demoMode}
-								<form method="post" class="d-inline">
-									<input type="hidden" name="toggleAdmin" value="1">
-									<input type="hidden" name="token" value="{$adminToken}">
-									<input type="hidden" name="id_admin" value="{$adminRow.id_admin}">
-									<input type="hidden" name="activate" value="{if $adminRow.active}0{else}1{/if}">
-									<button type="submit" class="btn btn-outline-dark btn-sm">
-										{if $adminRow.active}{'Deactivate'|adminT}{else}{'Activate'|adminT}{/if}
-									</button>
-								</form>
-								<form method="post" class="d-inline">
-									<input type="hidden" name="deleteAdmin" value="1">
-									<input type="hidden" name="token" value="{$adminToken}">
-									<input type="hidden" name="id_admin" value="{$adminRow.id_admin}">
-									<button type="submit" class="btn btn-outline-danger btn-sm js-admin-confirm"
-										data-confirm-title="{'Delete admin'|adminT}"
-										data-confirm-message="{'Are you sure you want to delete this admin account?'|adminT}">
-										{'Delete'|adminT}
-									</button>
-								</form>
-								{elseif $adminRow.is_self}
-								<span class="text-muted small">—</span>
-								{else}
-								<span class="text-muted small">{'Demo mode'|adminT}</span>
-								{/if}
-							</td>
-						</tr>
-						{/foreach}
-					</tbody>
-				</table>
-			</div>
-			{else}
-			<p class="text-muted p-3 mb-0">{'No admin users found.'|adminT}</p>
-			{/if}
-		</div>
-	</div>
-</div>

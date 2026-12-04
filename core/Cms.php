@@ -216,14 +216,14 @@ class Cms
 			$links[] = [
 				'slug' => $slug,
 				'title' => $title,
-				'url' => $base . '/' . $slug,
+				'url' => class_exists('Seo', false) ? Seo::cmsUrl($slug) : $base . '/' . $slug,
 			];
 		}
 
 		return $links;
 	}
 
-	public static function getAdminList(): array
+	public static function getAdminList(string $search = '', int $active = -1, int $showFooter = -1): array
 	{
 		self::ensureSchema();
 		global $adminUrl;
@@ -239,6 +239,21 @@ class Cms
 			$page = self::hydratePage($row, $defaultLang, true);
 			if (!$page) {
 				continue;
+			}
+			if ($active >= 0 && (int) ($page['active'] ?? 0) !== $active) {
+				continue;
+			}
+			if ($showFooter >= 0 && (int) ($page['show_footer'] ?? 0) !== $showFooter) {
+				continue;
+			}
+			if ($search !== '') {
+				$haystack = (string) ($page['title'] ?? '') . ' ' . (string) ($page['slug'] ?? '');
+				$matches = function_exists('mb_stripos')
+					? mb_stripos($haystack, $search, 0, 'UTF-8') !== false
+					: stripos($haystack, $search) !== false;
+				if (!$matches) {
+					continue;
+				}
 			}
 
 			$list[] = array_merge($page, [
@@ -440,7 +455,8 @@ class Cms
 			'content' => (string) ($langRow['content'] ?? ''),
 			'meta_title' => (string) ($langRow['meta_title'] ?? ''),
 			'meta_description' => (string) ($langRow['meta_description'] ?? ''),
-			'url' => rtrim($domain, '/') . '/' . $slug,
+			'noindex' => (int) ($page['noindex'] ?? 0),
+			'url' => class_exists('Seo', false) ? Seo::cmsUrl($slug) : rtrim($domain, '/') . '/' . $slug,
 			'lang' => $lang,
 		];
 	}
@@ -574,6 +590,66 @@ class Cms
 		if (empty($idx)) {
 			DB::execute('ALTER TABLE `cms_lang` ADD UNIQUE KEY `lang_slug` (`lang`, `slug`)');
 		}
+	}
+
+	/** @return array{success: bool, message: string, id_cms?: int} */
+	public static function saveSeo(int $idCms, string $slug, string $metaTitle, string $metaDescription, int $noindex): array
+	{
+		self::ensureSchema();
+		Seo::ensureSchema();
+		$page = self::getById($idCms);
+
+		if (!$page) {
+			return self::fail('Sayfa bulunamadı');
+		}
+
+		$slug = self::normalizeSlug($slug);
+
+		if ($slug === '') {
+			return self::fail('Geçersiz slug');
+		}
+
+		foreach (Seo::getPageDefinitions() as $pageId => $def) {
+			if ($pageId !== 'home' && (Seo::publicSlug($pageId) === $slug || $def['slug'] === $slug)) {
+				return self::fail('Bu slug bir sistem sayfasında kullanılıyor');
+			}
+		}
+
+		$duplicate = DB::getValue(
+			'SELECT id_cms FROM cms_pages WHERE slug = ? AND id_cms != ? LIMIT 1',
+			[$slug, $idCms]
+		);
+
+		if ($duplicate !== false) {
+			return self::fail('Bu URL slug zaten kullanılıyor');
+		}
+
+		$previous = (string) ($page['slug'] ?? '');
+		$lang = Lang::getDefault();
+		$updated = DB::update('cms_pages', [
+			'slug' => $slug,
+			'noindex' => $noindex ? 1 : 0,
+		], 'id_cms = :where_id', ['where_id' => $idCms]);
+
+		if ($updated === false) {
+			return self::fail('Sayfa güncellenemedi');
+		}
+
+		DB::update('cms_lang', [
+			'slug' => $slug,
+			'meta_title' => mb_substr(trim(strip_tags($metaTitle)), 0, 255),
+			'meta_description' => mb_substr(trim(strip_tags($metaDescription)), 0, 512),
+		], 'id_cms = :where_id AND lang = :where_lang', [
+			'where_id' => $idCms,
+			'where_lang' => $lang,
+		]);
+
+		if ($previous !== '' && $previous !== $slug) {
+			$targetPath = (string) (parse_url(Seo::cmsUrl($slug), PHP_URL_PATH) ?: '/' . $slug);
+			SeoRedirect::remember('/' . $previous, $targetPath);
+		}
+
+		return self::ok('SEO ayarları kaydedildi', $idCms);
 	}
 
 	private static function normalizeSlug(string $slug): string

@@ -31,60 +31,157 @@
 </div>
 {/if}
 
-<div class="row g-4">
-	<div class="col-lg-8">
-		<div class="admin-panel mb-4">
-			<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-				<h2 class="h6 mb-0">{'Order Information'|adminT}</h2>
-				<div class="d-flex gap-2">
-					{if $canEditOrder}
-					<button type="button" class="btn btn-sm btn-outline-primary" id="toggleOrderEdit">{'Edit order'|adminT}</button>
-					{/if}
-					<a href="{$adminUrl}order-print?id={$order.id_order}&amp;auto=1" class="btn btn-sm btn-outline-dark" target="_blank" rel="noopener">{'Print'|adminT}</a>
-					<form method="post" class="d-inline" data-confirm-title="{'Delete order'|adminT}" data-confirm-message="{'This order will be permanently deleted. Related items, messages and documents will be removed. Stock will be restored if it was deducted.'|adminT}">
-						<input type="hidden" name="deleteOrder" value="1">
-						<input type="hidden" name="token" value="{$adminToken}">
-						<button type="submit" class="btn btn-sm btn-outline-danger">{'Delete order'|adminT}</button>
-					</form>
+<div class="od-page">
+	<div class="od-toolbar">
+		<form method="post" class="od-toolbar__status">
+			<input type="hidden" name="updateStatus" value="1">
+			<input type="hidden" name="token" value="{$adminToken}">
+			<label class="visually-hidden" for="orderStatusSelect">{'Status'|adminT}</label>
+			<select name="status" id="orderStatusSelect" class="ps-order-status-select od-status ps-status-select--{$orderStatusClass|escape}">
+				{foreach $statusOptions as $statusId => $statusLabel}
+				<option value="{$statusId}"{if $order.status == $statusId} selected{/if}>{$statusLabel|escape}</option>
+				{/foreach}
+			</select>
+			<button type="submit" class="od-btn">{'Update status'|adminT}</button>
+		</form>
+		<a href="{$adminUrl}order-print?id={$order.id_order}&amp;auto=1" class="od-btn" target="_blank" rel="noopener">
+			<i data-lucide="printer"></i>
+			{'Print'|adminT}
+		</a>
+		<form method="post" class="od-toolbar__form" data-confirm-title="{'Delete order'|adminT}" data-confirm-message="{'This order will be permanently deleted. Related items, messages and documents will be removed. Stock will be restored if it was deducted.'|adminT}">
+			<input type="hidden" name="deleteOrder" value="1">
+			<input type="hidden" name="token" value="{$adminToken}">
+			<button type="submit" class="od-btn od-btn--danger">
+				<i data-lucide="trash-2"></i>
+				{'Delete order'|adminT}
+			</button>
+		</form>
+		<button type="button" class="od-btn od-btn--primary" data-bs-toggle="modal" data-bs-target="#orderNotifyModal">
+			<i data-lucide="message-square"></i>
+			{'Message the customer'|adminT}
+		</button>
+		{if $canEditOrder}
+		<button type="button" class="od-btn od-toolbar__edit" id="toggleOrderEdit">{'Edit order'|adminT}</button>
+		{/if}
+	</div>
+
+	<div class="od-split">
+		<div class="od-side">
+		<section class="od-card" id="orderInfoReadonly">
+			<header class="od-card__head">
+				<h2>{'Customer'|adminT}</h2>
+				{if $orderCustomer.id_user > 0}
+				<a href="{$adminUrl}customer?id={$orderCustomer.id_user}">{'View customer'|adminT}</a>
+				{/if}
+			</header>
+			<div class="od-who">
+				<span class="od-avatar" aria-hidden="true">{$orderCustomer.initial|escape}</span>
+				<div>
+					<strong>{$order.customer_name|escape}</strong>
+					<span>{if $orderCustomer.id_user > 0}#{$orderCustomer.id_user}{else}{'Guest checkout'|adminT}{/if}</span>
 				</div>
 			</div>
-			<div class="row g-2 small" id="orderInfoReadonly">
-				<div class="col-md-6"><strong>{'Order no:'|adminT}</strong> {$order.reference|escape}{if $order.has_gift_wrap|default:false} <span class="text-danger ms-1" title="{'Gift wrap'|adminT}" aria-label="{'Gift wrap'|adminT}"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg></span>{/if}</div>
-				<div class="col-md-6"><strong>{'Date:'|adminT}</strong> {$order.date_formatted}</div>
-				<div class="col-md-6"><strong>{'Customer:'|adminT}</strong> {$order.customer_name|escape}</div>
-				<div class="col-md-6"><strong>{'Phone:'|adminT}</strong> {$order.customer_phone|escape}</div>
+			<dl class="od-facts">
 				{if $orderContactEmail|default:'' != ''}
-				<div class="col-md-6"><strong>{'Email:'|adminT}</strong> {$orderContactEmail|escape}</div>
+				<div><dt>{'Email'|adminT}</dt><dd><a href="mailto:{$orderContactEmail|escape}">{$orderContactEmail|escape}</a></dd></div>
 				{/if}
-				{if $order.company_name}<div class="col-md-6"><strong>{'Company:'|adminT}</strong> {$order.company_name|escape}</div>{/if}
-				{if $order.tax_office}<div class="col-md-6"><strong>{'Tax office:'|adminT}</strong> {$order.tax_office|escape}</div>{/if}
-				{if $order.tax_number}<div class="col-md-6"><strong>{'Tax no / ID:'|adminT}</strong> {$order.tax_number|escape}</div>{/if}
-				<div class="col-12"><strong>{'Address:'|adminT}</strong> {$order.address_city|escape} / {$order.address_district|escape} — {$order.address_text|escape}</div>
-				<div class="col-md-6"><strong>{'Payment:'|adminT}</strong> {$order.payment_label|escape}</div>
-				{if $order.note}<div class="col-12"><strong>{'Note:'|adminT}</strong> {$order.note|escape}</div>{/if}
-				{if $order.cargo_company}<div class="col-md-6"><strong>{'Shipping:'|adminT}</strong> {$order.cargo_company|escape}</div>{/if}
-				{if $order.tracking_number}
-				<div class="col-md-6">
-					<strong>{'Tracking no:'|adminT}</strong> {$order.tracking_number|escape}
-					{if $trackingUrl}
-					<a href="{$trackingUrl|escape}" target="_blank" rel="noopener" class="ms-1 small">{'Open tracking ↗'|adminT}</a>
-					{/if}
-				</div>
+				<div><dt>{'Phone'|adminT}</dt><dd>{if $order.customer_phone}{$order.customer_phone|escape}{else}—{/if}</dd></div>
+				<div><dt>{'Order no:'|adminT}</dt><dd>{$order.reference|escape}{if $order.has_gift_wrap|default:false} <span class="text-danger" title="{'Gift wrap'|adminT}">●</span>{/if}</dd></div>
+				<div><dt>{'Date:'|adminT}</dt><dd>{$order.date_formatted}</dd></div>
+				<div><dt>{'Payment:'|adminT}</dt><dd>{$order.payment_label|escape}</dd></div>
+				{if $orderCustomer.id_user > 0}
+				<div><dt>{'Registered on'|adminT}</dt><dd>{if $orderCustomer.registered}{$orderCustomer.registered|escape}{else}—{/if}</dd></div>
+				<div><dt>{'Orders placed'|adminT}</dt><dd>{$orderCustomer.order_count}</dd></div>
+				<div><dt>{'Total spent'|adminT}</dt><dd>{$orderCustomer.spent_formatted}</dd></div>
 				{/if}
+			</dl>
+			<div class="od-address">
+				<h3>{'Shipping address'|adminT}</h3>
+				<p>
+					{$order.customer_name|escape}<br>
+					{$order.address_city|escape} {$order.address_district|escape}<br>
+					{$order.address_text|escape}
+					{if $order.customer_phone}<br>{$order.customer_phone|escape}{/if}
+				</p>
 			</div>
+			<div class="od-address">
+				<h3>{'Invoice address'|adminT}</h3>
+				<p>
+					{$order.customer_name|escape}<br>
+					{if $order.company_name}{$order.company_name|escape}<br>{/if}
+					{$order.address_city|escape} {$order.address_district|escape}<br>
+					{$order.address_text|escape}
+					{if $order.tax_office || $order.tax_number}<br>{if $order.tax_office}{$order.tax_office|escape}{/if}{if $order.tax_number} · {$order.tax_number|escape}{/if}{/if}
+				</p>
+			</div>
+			{if $order.note}
+			<div class="od-note">
+				<h3>{'Private note'|adminT}</h3>
+				<p>{$order.note|escape}</p>
+			</div>
+			{/if}
+			{if $order.cargo_company || $order.tracking_number}
+			<div class="od-note">
+				<h3>{'Shipping'|adminT}</h3>
+				<p>
+					{if $order.cargo_company}{$order.cargo_company|escape}{/if}
+					{if $order.tracking_number}<br>{$order.tracking_number|escape}{/if}
+					{if $trackingUrl}<br><a href="{$trackingUrl|escape}" target="_blank" rel="noopener">{'Open tracking ↗'|adminT}</a>{/if}
+				</p>
+			</div>
+			{/if}
+		</section>
+
+		<section class="od-card od-contract">
+			<header class="od-card__head">
+				<h2>{'Distance sales contract'|adminT}</h2>
+				{if $distanceContractEditUrl}
+				<a href="{$distanceContractEditUrl|escape}">{'Edit'|adminT}</a>
+				{/if}
+			</header>
+			<p class="od-contract__hint">{'Contract placeholder help'|adminT}</p>
+			<div class="od-contract__actions">
+				<button type="button" class="od-btn" data-bs-toggle="modal" data-bs-target="#orderContractModal">{'View'|adminT}</button>
+				<a class="od-btn" href="{$adminUrl}order?id={$order.id_order}&amp;download_contract=1" target="_blank" rel="noopener">{'Download distance sales contract'|adminT}</a>
+				<form method="post" class="od-toolbar__form">
+					<input type="hidden" name="sendDistanceContract" value="1">
+					<input type="hidden" name="token" value="{$adminToken}">
+					<button type="submit" class="od-btn od-btn--primary"{if !$orderHasEmail} disabled{/if}>{'Send contract by email'|adminT}</button>
+				</form>
+			</div>
+			{if !$orderHasEmail}
+			<p class="od-contract__hint mb-0">{'Customer email is required to send the contract.'|adminT}</p>
+			{/if}
+		</section>
 		</div>
 
-		<div class="admin-panel mb-4" id="orderProductsReadonly">
-			<h2 class="h6 mb-3">{'Products'|adminT}</h2>
+		<div class="od-main">
+		<div class="od-card" id="orderProductsReadonly">
+			<header class="od-card__head">
+				<h2>{'Purchased products'|adminT} <span>({$order.items|@count})</span></h2>
+			</header>
 			<div class="table-responsive">
-				<table class="table table-sm mb-0">
+				<table class="od-lines">
 					<thead>
-						<tr><th>{'Product'|adminT}</th><th>{'Qty'|adminT}</th><th>{'Unit'|adminT}</th><th>{'Total'|adminT}</th></tr>
+						<tr>
+							<th>{'Product'|adminT}</th>
+							<th>{'Unit price'|adminT}<small>{'VAT'|adminT}</small></th>
+							<th>{'Qty'|adminT}</th>
+							<th>{'In stock'|adminT}</th>
+							<th>{'Total'|adminT}<small>{'VAT'|adminT}</small></th>
+						</tr>
 					</thead>
 					<tbody>
 						{foreach $order.items as $item}
 						<tr>
 							<td>
+								<div class="od-line">
+									{if $item.image_url}
+									<img src="{$item.image_url|escape}" alt="">
+									{else}
+									<span class="od-line__ph" aria-hidden="true"></span>
+									{/if}
+									<div>
 								<div>{$item.product_name|escape}</div>
 								{if $item.variation_label|default:''}<div class="small text-muted">{$item.variation_label|escape}</div>{/if}
 								{foreach $item.personalizations|default:[] as $personalization}
@@ -109,15 +206,36 @@
 									{/foreach}
 								</div>
 								{/if}
+									</div>
+								</div>
 							</td>
-							<td>{if $item.qty_label|default:''}{$item.qty_label|escape}{else}{$item.qty}{/if}</td>
 							<td>{$item.price_formatted}</td>
+							<td>{if $item.qty_label|default:''}{$item.qty_label|escape}{else}{$item.qty}{/if}</td>
+							<td>{if $item.stock_label != ''}{$item.stock_label|escape}{else}—{/if}</td>
 							<td>{$item.total_formatted}</td>
 						</tr>
 						{/foreach}
 					</tbody>
 				</table>
 			</div>
+			<div class="od-totals">
+				<div><span>{'Products'|adminT}</span><strong>{$order.subtotal_formatted}</strong></div>
+				<div><span>{'Discounts'|adminT}</span><strong class="is-minus">{if $orderDiscountSum > 0}-{$orderDiscountSumFormatted}{else}{$orderDiscountSumFormatted}{/if}</strong></div>
+				<div><span>{'Shipping'|adminT}</span><strong>{$order.shipping_formatted}</strong></div>
+				{if $order.has_gift_wrap|default:false}
+				<div><span>{'Gift wrap'|adminT}</span><strong>{if $order.gift_wrap_fee > 0}{$order.gift_wrap_fee_formatted}{else}{'Free'|adminT}{/if}</strong></div>
+				{/if}
+				<div class="is-grand"><span>{'Total'|adminT}</span><strong>{$order.total_formatted}</strong></div>
+			</div>
+			<p class="od-tax-note">{'Prices on this order are shown with tax included.'|adminT} {'Payment:'|adminT} {$order.payment_label|escape}</p>
+			{if $order.coupon_discount > 0 || $order.promotion_discount > 0 || $order.payment_discount > 0 || $order.manual_discount|default:0 > 0}
+			<ul class="od-discount-list">
+				{if $order.coupon_discount > 0}<li>{'Coupon'|adminT}{if $order.coupon_code} ({$order.coupon_code|escape}){/if} <span>-{$order.coupon_discount_formatted}</span></li>{/if}
+				{if $order.promotion_discount > 0}<li>{if $order.promotion_name}{$order.promotion_name|escape}{else}{'Promotion'|adminT}{/if} <span>-{$order.promotion_discount_formatted}</span></li>{/if}
+				{if $order.payment_discount > 0}<li>{if $order.payment_discount_label}{$order.payment_discount_label|escape}{else}{'Payment discount'|adminT}{/if} <span>-{$order.payment_discount_formatted}</span></li>{/if}
+				{if $order.manual_discount|default:0 > 0}<li>{'Order discount'|adminT}{if $order.manual_discount_type == 'percent'} ({$order.manual_discount_value|escape}%){/if} <span>-{$order.manual_discount_formatted}</span></li>{/if}
+			</ul>
+			{/if}
 		</div>
 
 		{if $orderPaymentLog}
@@ -349,58 +467,15 @@
 			</div>
 		</form>
 		{/if}
-	</div>
 
-	<div class="col-lg-4">
-		<div class="admin-panel mb-4">
-			<h2 class="h6 mb-3">{'Summary'|adminT}</h2>
-			<p class="mb-1 d-flex justify-content-between"><span>{'Subtotal'|adminT}</span><span>{$order.subtotal_formatted}</span></p>
-			{if $order.coupon_discount > 0}
-			<p class="mb-1 d-flex justify-content-between text-success"><span>{'Coupon'|adminT}{if $order.coupon_code} ({$order.coupon_code|escape}){/if}</span><span>-{$order.coupon_discount_formatted}</span></p>
-			{/if}
-			{if $order.promotion_discount > 0}
-			<p class="mb-1 d-flex justify-content-between text-success"><span>{if $order.promotion_name}{$order.promotion_name|escape}{else}{'Promotion'|adminT}{/if}</span><span>-{$order.promotion_discount_formatted}</span></p>
-			{/if}
-			{if $order.payment_discount > 0}
-			<p class="mb-1 d-flex justify-content-between text-success"><span>{if $order.payment_discount_label}{$order.payment_discount_label|escape}{else}{'Payment discount'|adminT}{/if}</span><span>-{$order.payment_discount_formatted}</span></p>
-			{/if}
-			{if $order.manual_discount|default:0 > 0}
-			<p class="mb-1 d-flex justify-content-between text-success"><span>{'Order discount'|adminT}{if $order.manual_discount_type == 'percent'} ({$order.manual_discount_value|escape}%){/if}</span><span>-{$order.manual_discount_formatted}</span></p>
-			{/if}
-			<p class="mb-1 d-flex justify-content-between"><span>{'Shipping'|adminT}</span><span>{$order.shipping_formatted}</span></p>
-			{if $order.has_gift_wrap|default:false}
-			<p class="mb-1 d-flex justify-content-between"><span>{'Gift wrap'|adminT}</span><span>{if $order.gift_wrap_fee > 0}{$order.gift_wrap_fee_formatted}{else}{'Free'|adminT}{/if}</span></p>
-			{/if}
-			<p class="mb-3 d-flex justify-content-between fw-bold"><span>{'Total'|adminT}</span><span>{$order.total_formatted}</span></p>
-			<p class="mb-0 small text-muted">{'Payment:'|adminT} {$order.payment_label|escape}</p>
-		</div>
-
-		<div class="admin-panel mb-4">
-			<h2 class="h6 mb-3">{'Notify customer'|adminT}</h2>
-			<p class="small text-muted mb-3">{'Send full order details (address, city/district, products, discounts, payment, shipping) via WhatsApp or email.'|adminT}</p>
-			<div class="d-grid gap-2">
-				<button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#orderNotifyModal" data-channel="whatsapp"{if !$orderHasPhone} disabled{/if}>
-					{'Send order info via WhatsApp'|adminT}
-				</button>
-				<button type="button" class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#orderNotifyModal" data-channel="email"{if !$orderHasEmail} disabled{/if}>
-					{'Send order info via email'|adminT}
-				</button>
-			</div>
-			{if !$orderHasPhone && !$orderHasEmail}
-			<p class="small text-danger mb-0 mt-2">{'Customer has no phone or email on file.'|adminT}</p>
-			{/if}
-		</div>
-
-		<div class="admin-panel">
-			<h2 class="h6 mb-3">{'Status and shipping'|adminT}</h2>
+		<div class="od-card">
+			<header class="od-card__head">
+				<h2>{'Shipping'|adminT}</h2>
+			</header>
 			<form method="post">
 				<input type="hidden" name="updateStatus" value="1">
 				<input type="hidden" name="token" value="{$adminToken}">
-				<select name="status" class="form-select mb-3">
-					{foreach $statusOptions as $statusId => $statusLabel}
-					<option value="{$statusId}"{if $order.status == $statusId} selected{/if}>{$statusLabel|escape}</option>
-					{/foreach}
-				</select>
+				<input type="hidden" name="status" value="{$order.status|escape}">
 				<label class="form-label small mb-1">{'Carrier company'|adminT}</label>
 				{if $cargoOptions}
 				<select name="cargo_company" class="form-select mb-3">
@@ -420,12 +495,14 @@
 				{else}
 				<p class="small text-muted mb-3">{'The tracking link is built by appending the number to the carrier tracking URL.'|adminT}</p>
 				{/if}
-				<button type="submit" class="btn btn-dark w-100">{'Save'|adminT}</button>
+				<button type="submit" class="btn btn-dark btn-sm">{'Save'|adminT}</button>
 			</form>
 		</div>
 
-		<div class="admin-panel mt-4">
-			<h2 class="h6 mb-3">{'Invoice'|adminT}</h2>
+		<div class="od-card">
+			<header class="od-card__head">
+				<h2>{'Invoice'|adminT}</h2>
+			</header>
 			{if $order.has_invoice|default:false}
 			<p class="mb-2">
 				<a href="{$order.invoice_view_url|escape}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-dark">
@@ -457,18 +534,33 @@
 					<label class="form-label small">{'Or external URL'|adminT}</label>
 					<input type="url" name="invoice_url" class="form-control form-control-sm" value="{if $order.invoice_type|default:'' == 'url'}{$order.invoice_url|escape}{/if}" placeholder="https://...">
 				</div>
-				<button type="submit" class="btn btn-dark btn-sm w-100">{'Save invoice'|adminT}</button>
+				<button type="submit" class="btn btn-dark btn-sm">{'Save invoice'|adminT}</button>
 			</form>
+		</div>
+		</div>
+	</div>
+	{if $adminHooks.admin_order_detail}
+	<div class="od-hook" id="adminOrderModules">
+		{$adminHooks.admin_order_detail nofilter}
+	</div>
+	{/if}
+</div>
+
+<p class="mt-3"><a href="{$adminUrl}orders">{'← Back to orders'|adminT}</a></p>
+
+<div class="modal fade" id="orderContractModal" tabindex="-1" aria-hidden="true">
+	<div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title">{'Distance sales contract'|adminT}</h5>
+				<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{'Close'|adminT}"></button>
+			</div>
+			<div class="modal-body od-contract-view">
+				{$distanceContractHtml nofilter}
+			</div>
 		</div>
 	</div>
 </div>
-{if $adminHooks.admin_order_detail}
-<div class="admin-panel mt-4" id="adminOrderModules">
-	{$adminHooks.admin_order_detail nofilter}
-</div>
-{/if}
-
-<p class="mt-3"><a href="{$adminUrl}orders">{'← Back to orders'|adminT}</a></p>
 
 <div class="modal fade" id="orderNotifyModal" tabindex="-1" aria-labelledby="orderNotifyModalLabel" aria-hidden="true">
 	<div class="modal-dialog modal-dialog-centered modal-lg">
@@ -486,33 +578,32 @@
 						{if $orderHasPhone}<br>{'Phone'|adminT}: {$order.customer_phone|escape}{/if}
 						{if $orderHasEmail}<br>{'Email'|adminT}: {$orderContactEmail|escape}{/if}
 					</p>
-					<div class="mb-3">
-						<label class="form-label" for="orderNotifyMessage">{'Message'|adminT}</label>
-						<textarea id="orderNotifyMessage" name="contact_message" class="form-control font-monospace" rows="14" required>{$orderNotifyMessage|escape}</textarea>
-						<div class="form-text">{'You can edit the message before sending. WhatsApp opens wa.me when Wapio is not configured.'|adminT}</div>
+					<div class="od-channels" role="radiogroup" aria-label="{'Send via'|adminT}">
+						<label class="od-channel{if !$orderHasPhone} is-disabled{/if}">
+							<input type="radio" name="contact_channel" id="orderChannelWhatsapp" value="whatsapp"{if $orderHasPhone} checked{else} disabled{/if}>
+							<strong>WhatsApp</strong>
+							<small>{if $orderContactWapioReady}{'via Wapio API'|adminT}{else}{'opens wa.me link'|adminT}{/if}</small>
+						</label>
+						<label class="od-channel{if !$orderHasEmail} is-disabled{/if}">
+							<input type="radio" name="contact_channel" id="orderChannelEmail" value="email"{if !$orderHasPhone && $orderHasEmail} checked{elseif !$orderHasEmail} disabled{/if}>
+							<strong>{'Email'|adminT}</strong>
+							<small>{'Sends an email'|adminT}</small>
+						</label>
+						<label class="od-channel{if !$orderHasAccount} is-disabled{/if}">
+							<input type="radio" name="contact_channel" id="orderChannelNormal" value="normal"{if !$orderHasPhone && !$orderHasEmail && $orderHasAccount} checked{elseif !$orderHasAccount} disabled{/if}>
+							<strong>{'Normal'|adminT}</strong>
+							<small>{'Customer account'|adminT}</small>
+						</label>
 					</div>
 					<div class="mb-0">
-						<label class="form-label d-block">{'Send via'|adminT}</label>
-						<div class="form-check">
-							<input class="form-check-input" type="radio" name="contact_channel" id="orderChannelWhatsapp" value="whatsapp"{if $orderHasPhone} checked{else} disabled{/if}>
-							<label class="form-check-label" for="orderChannelWhatsapp">
-								WhatsApp
-								{if $orderContactWapioReady}
-								<span class="text-muted small">({'via Wapio API'|adminT})</span>
-								{else}
-								<span class="text-muted small">({'opens wa.me link'|adminT})</span>
-								{/if}
-							</label>
-						</div>
-						<div class="form-check">
-							<input class="form-check-input" type="radio" name="contact_channel" id="orderChannelEmail" value="email"{if !$orderHasPhone && $orderHasEmail} checked{elseif !$orderHasEmail} disabled{/if}>
-							<label class="form-check-label" for="orderChannelEmail">{'Email'|adminT}</label>
-						</div>
+						<label class="form-label" for="orderNotifyMessage">{'Message'|adminT}</label>
+						<textarea id="orderNotifyMessage" name="contact_message" class="form-control" rows="10" required>{$orderNotifyMessage|escape}</textarea>
+						<div class="form-text">{'You can edit the message before sending. Normal delivers it to the customer account without email.'|adminT}</div>
 					</div>
 				</div>
 				<div class="modal-footer">
 					<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">{'Cancel'|adminT}</button>
-					<button type="submit" class="btn btn-dark btn-sm"{if !$orderHasPhone && !$orderHasEmail} disabled{/if}>{'Send message'|adminT}</button>
+					<button type="submit" class="btn btn-dark btn-sm"{if !$orderHasPhone && !$orderHasEmail && !$orderHasAccount} disabled{/if}>{'Send message'|adminT}</button>
 				</div>
 			</form>
 		</div>
@@ -542,6 +633,26 @@
 		if (radio && !radio.disabled) {
 			radio.checked = true;
 		}
+	});
+})();
+</script>
+<script>
+(function () {
+	var select = document.getElementById('orderStatusSelect');
+	if (!select) return;
+	var map = {
+		'1': 'pending',
+		'2': 'processing',
+		'3': 'shipped',
+		'4': 'delivered',
+		'5': 'cancelled',
+		'6': 'returned',
+		'7': 'return-pending',
+		'8': 'paid'
+	};
+	select.addEventListener('change', function () {
+		var name = map[select.value] || 'default';
+		select.className = 'ps-order-status-select od-status ps-status-select--' + name;
 	});
 })();
 </script>

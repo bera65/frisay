@@ -37,8 +37,10 @@ if ($token === '' || !hash_equals((string) $adminToken, $token)) {
 
 MediaLibrary::ensureMediaDir();
 
+$mediaMode = MediaLibrary::MODE_DOCUMENTS;
+
 if ($action === 'list') {
-	echo json_encode(MediaLibrary::list((string) Tools::getValue('path', '')));
+	echo json_encode(MediaLibrary::list((string) Tools::getValue('path', ''), $mediaMode));
 	exit;
 }
 
@@ -78,7 +80,7 @@ if ($action === 'upload') {
 			continue;
 		}
 
-		$result = MediaLibrary::upload($file, $path);
+		$result = MediaLibrary::upload($file, $path, $mediaMode);
 
 		if (!empty($result['success'])) {
 			$uploaded[] = $result['item'] ?? null;
@@ -87,7 +89,7 @@ if ($action === 'upload') {
 		}
 	}
 
-	$list = MediaLibrary::list($path);
+	$list = MediaLibrary::list($path, $mediaMode);
 
 	echo json_encode([
 		'success' => $uploaded !== [],

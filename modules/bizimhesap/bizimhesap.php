@@ -19,6 +19,11 @@ class BizimhesapModule extends ModuleBase
 	public string $version = '1.0.0';
 	public string $description = 'BizimHesap B2B API ile siparişten e-fatura / muhasebe faturası oluşturma';
 	public string $author = 'FShop';
+	public array $integration = [
+		'category' => 'accounting',
+		'icon' => 'calculator',
+		'capabilities' => ['Muhasebe', 'Fatura oluşturma', 'Sipariş aktarımı'],
+	];
 
 	public array $displayHooks = [
 		'admin_order_detail' => 'Sipariş detayında BizimHesap fatura paneli',

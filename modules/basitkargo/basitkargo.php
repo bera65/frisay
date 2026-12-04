@@ -13,6 +13,11 @@ class BasitKargoModule extends ModuleBase
 	public string $version = '1.0.0';
 	public string $description = 'Basitkargo ile kargo gönder';
 	public string $author = 'FShop';
+	public array $integration = [
+		'category' => 'cargo',
+		'icon' => 'package-check',
+		'capabilities' => ['Gönderi oluşturma', 'Kargo etiketi', 'Sipariş aktarımı'],
+	];
 
 	public array $displayHooks = [
 		'admin_order_detail' => 'Sipariş detayında ek panel',

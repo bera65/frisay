@@ -1,5 +1,5 @@
 {if $mode == 'products'}
-<div class="export-excel-toolbar" id="exportExcelToolbar" data-filter-form="admProductsFilterForm">
+<div class="d-none" id="exportExcelToolbar" data-filter-form="admProductsFilterForm">
 	<div class="export-excel-group">
 		<span class="export-excel-group__label">{'Product upload / update'|adminT}</span>
 		<form method="post" action="{$exportUrl|escape}" class="d-inline js-export-excel-form" id="exportExcelExportForm">
@@ -18,15 +18,7 @@
 			<input type="hidden" name="price_incl_max" value="">
 			<input type="hidden" name="stock_min" value="">
 			<input type="hidden" name="stock_max" value="">
-			<button type="submit" class="btn btn-success" title="{'Export'|adminT}">
-				<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>
-				{'Export'|adminT}
-			</button>
 		</form>
-		<button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#exportExcelImportModal" title="{'Import'|adminT}">
-			<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
-			{'Import'|adminT}
-		</button>
 	</div>
 	<div class="export-excel-group">
 		<span class="export-excel-group__label">{'Price & stock'|adminT}</span>
@@ -46,15 +38,7 @@
 			<input type="hidden" name="price_incl_max" value="">
 			<input type="hidden" name="stock_min" value="">
 			<input type="hidden" name="stock_max" value="">
-			<button type="submit" class="btn btn-success" title="{'Export prices and stock'|adminT}">
-				<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>
-				{'Export'|adminT}
-			</button>
 		</form>
-		<button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#exportExcelPriceStockModal" title="{'Import prices and stock'|adminT}">
-			<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
-			{'Import'|adminT}
-		</button>
 	</div>
 </div>
 
@@ -97,6 +81,7 @@
 					</div>
 				</div>
 				<div class="modal-footer">
+					<button type="submit" form="exportExcelExportForm" class="btn btn-outline-secondary me-auto">{'Download Excel template'|adminT}</button>
 					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{'Cancel'|adminT}</button>
 					<button type="submit" class="btn btn-success">{'Upload and import'|adminT}</button>
 				</div>
@@ -109,34 +94,91 @@
 	<div class="modal-dialog modal-lg modal-dialog-scrollable">
 		<div class="modal-content">
 			<div class="modal-header">
-				<h5 class="modal-title" id="exportExcelPriceStockModalLabel">{'Update prices and stock from Excel'|adminT}</h5>
+				<h5 class="modal-title" id="exportExcelPriceStockModalLabel">{'Bulk stock update'|adminT}</h5>
 				<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{'Close'|adminT}"></button>
 			</div>
 			<form method="post" action="{$importAction|escape}" enctype="multipart/form-data">
 				<div class="modal-body">
-					<input type="hidden" name="exportExcelImportPriceStock" value="1">
+					<input type="hidden" name="exportExcelImportPriceStock" value="1"><input type="hidden" name="exportExcelStockOnly" value="1">
 					<input type="hidden" name="token" value="{$adminToken|escape}">
 					<input type="hidden" name="return_url" value="{$returnUrl|escape}">
 					<div class="alert alert-info mb-3">
 						<strong>{'Information'|adminT}</strong>
 						<ul class="mb-0 mt-2 small">
 							<li>{'Only <strong>.xlsx</strong> files are allowed.'|adminT nofilter}</li>
-							<li>{'This file only updates price, cost and stock. New products are not created.'|adminT}</li>
+							<li>{'Only stock is updated. Prices and costs stay as they are.'|adminT}</li>
 							<li>{'Each variation is a separate row. Match by Variation ID, SKU or barcode.'|adminT}</li>
 							<li>{'Empty cells are left unchanged.'|adminT}</li>
 							<li>{'Parent product stock is the sum of variations and is not updated from the parent row.'|adminT}</li>
-							<li>{'Cost is updated from the parent product row. Cost on variation rows is ignored.'|adminT}</li>
 						</ul>
 					</div>
 					<div class="mb-3">
 						<p class="fw-semibold mb-2">{'Expected columns'|adminT}</p>
 						<div class="small text-muted">
-							Product ID, Variation ID, Type, Product Name, Variation, Stock Code, Barcode, Price, Cost, Old Price, Stock
+							Product ID, Variation ID, Type, Product Name, Variation, Stock Code, Barcode, Stock
 						</div>
 					</div>
 					<div class="mb-0">
 						<label for="exportExcelPriceStockFile" class="form-label">{'Excel file'|adminT}</label>
 						<input type="file" id="exportExcelPriceStockFile" name="excelPriceStockFile" class="form-control" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+					</div>
+				</div>
+				<div class="modal-footer">
+					<button type="submit" form="exportExcelPriceStockForm" class="btn btn-outline-secondary me-auto">{'Download Excel template'|adminT}</button>
+					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{'Cancel'|adminT}</button>
+					<button type="submit" class="btn btn-success">{'Upload and import'|adminT}</button>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+
+{elseif $mode == 'customers'}
+<div class="export-excel-toolbar" id="exportExcelToolbar" data-filter-form="admCustomersFilterForm">
+	<form method="post" action="{$exportUrl|escape}" class="d-inline js-export-excel-form" id="exportExcelExportForm">
+		<input type="hidden" name="token" value="{$adminToken|escape}">
+		<input type="hidden" name="q" value="{$filterQ|escape}">
+		<button type="submit" class="btn btn-success" title="{'Export'|adminT}">
+			<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>
+			{'Export'|adminT}
+		</button>
+	</form>
+	<button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#exportExcelCustomerModal" title="{'Import'|adminT}">
+		<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
+		{'Import'|adminT}
+	</button>
+</div>
+
+<div class="modal fade" id="exportExcelCustomerModal" tabindex="-1" aria-labelledby="exportExcelCustomerModalLabel" aria-hidden="true">
+	<div class="modal-dialog modal-lg modal-dialog-scrollable">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title" id="exportExcelCustomerModalLabel">{'Import customers from Excel'|adminT}</h5>
+				<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{'Close'|adminT}"></button>
+			</div>
+			<form method="post" action="{$importAction|escape}" enctype="multipart/form-data">
+				<div class="modal-body">
+					<input type="hidden" name="exportExcelImportCustomers" value="1">
+					<input type="hidden" name="token" value="{$adminToken|escape}">
+					<input type="hidden" name="return_url" value="{$returnUrl|escape}">
+					<div class="alert alert-info mb-3">
+						<strong>{'Information'|adminT}</strong>
+						<ul class="mb-0 mt-2 small">
+							<li>{'Only <strong>.xlsx</strong> files are allowed.'|adminT nofilter}</li>
+							<li>{'Download the customer list with <strong>Export</strong> first to get a sample template.'|adminT nofilter}</li>
+							<li>{'Existing customers are matched by Customer ID, then phone, then email. Others are created.'|adminT}</li>
+							<li>{'Orders, total and registration date are not imported.'|adminT}</li>
+							<li>{'Active uses 1 or 0. An empty cell is left unchanged. New customers are created as active.'|adminT}</li>
+							<li>{'Passwords are not in the file. New customers receive a random password.'|adminT}</li>
+						</ul>
+					</div>
+					<div class="mb-3">
+						<p class="fw-semibold mb-2">{'Expected columns'|adminT}</p>
+						<div class="small text-muted">Customer ID, Full name, Phone, Email, Active, Orders, Total, Registered</div>
+					</div>
+					<div class="mb-0">
+						<label for="exportExcelCustomerFile" class="form-label">{'Excel file'|adminT}</label>
+						<input type="file" id="exportExcelCustomerFile" name="excelFile" class="form-control" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
 					</div>
 				</div>
 				<div class="modal-footer">
@@ -147,8 +189,7 @@
 		</div>
 	</div>
 </div>
-
-{else}
+{elseif $mode == 'orders'}
 <div class="export-excel-toolbar" id="exportExcelToolbar" data-filter-form="admOrdersFilterForm">
 	<form method="post" action="{$exportUrl|escape}" class="d-inline js-export-excel-form" id="exportExcelExportForm">
 		<input type="hidden" name="token" value="{$adminToken|escape}">

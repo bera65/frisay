@@ -14,22 +14,10 @@ if (!Admin::isLoggedIn()) {
 $platform = strtolower(trim((string) Tools::getValue('platform', 'trendyol')));
 $text = (string) Tools::getValue('answer_text', Tools::getValue('text', ''));
 
-if ($platform === 'hepsiburada') {
-	$result = Hepsiburada\QuestionService::answer(
-		(string) Tools::getValue('question_id', ''),
-		$text
-	);
-} elseif ($platform === 'n11') {
-	$result = N11\QuestionService::answer(
-		(int) Tools::getValue('question_id', 0),
-		$text
-	);
-} else {
-	$result = Trendyol\QuestionService::answer(
-		(int) Tools::getValue('question_id', 0),
-		$text
-	);
-}
+$provider = Marketplace::provider($platform);
+$result = $provider === null || !$provider->supportsMarketplaceQuestions()
+	? ['ok' => false, 'message' => 'Soru yanıtlama desteklenmiyor.']
+	: $provider->answerMarketplaceQuestion((string) Tools::getValue('question_id', ''), $text);
 
 echo json_encode([
 	'success' => $result['ok'],

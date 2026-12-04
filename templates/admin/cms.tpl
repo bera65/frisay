@@ -1,4 +1,4 @@
-<div class="admin-panel mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+<div class="admin-panel adm-entity-toolbar mb-3">
 	<div class="d-flex gap-2">
 		<a href="{$adminUrl}cms-edit" class="btn btn-dark btn-sm">{'Add page'|adminT}</a>
 		<a href="{$adminUrl}languages" class="btn btn-outline-secondary btn-sm">{'Manage languages'|adminT}</a>
@@ -22,6 +22,21 @@
 {/if}
 
 <div class="admin-panel">
+	<form method="get" action="{$adminUrl}cms" class="adm-quick-filter">
+		<input type="search" name="q" value="{$cmsSearch|escape}" placeholder="{'Page'|adminT} / {'Slug'|adminT}" aria-label="{'Page'|adminT} / {'Slug'|adminT}">
+		<select name="active" aria-label="{'Status'|adminT}">
+			<option value="-1"{if $cmsActiveFilter == -1} selected{/if}>{'Status'|adminT}: {'All'|adminT}</option>
+			<option value="1"{if $cmsActiveFilter == 1} selected{/if}>{'Status'|adminT}: {'Active'|adminT}</option>
+			<option value="0"{if $cmsActiveFilter == 0} selected{/if}>{'Status'|adminT}: {'Inactive'|adminT}</option>
+		</select>
+		<select name="show_footer" aria-label="{'Footer'|adminT}">
+			<option value="-1"{if $cmsFooterFilter == -1} selected{/if}>{'Footer'|adminT}: {'All'|adminT}</option>
+			<option value="1"{if $cmsFooterFilter == 1} selected{/if}>{'Footer'|adminT}: {'Yes'|adminT}</option>
+			<option value="0"{if $cmsFooterFilter == 0} selected{/if}>{'Footer'|adminT}: {'No'|adminT}</option>
+		</select>
+		<button type="submit" class="btn btn-primary">{'Filter'|adminT}</button>
+		<a href="{$adminUrl}cms" class="btn btn-outline-secondary">{'Clear'|adminT}</a>
+	</form>
 	<div class="table-responsive">
 		<table class="table table-sm align-middle mb-0">
 			<thead>

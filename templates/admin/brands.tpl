@@ -13,22 +13,23 @@
 		</div>
 	</div>
 {/if}
-<div class="compact-filter-bar admin-panel">
-	<form method="get" action="{$adminUrl}brands" id="admBrandsFilterForm" class="compact-filter-form">
-		<select id="br_active" name="active" class="compact-filter-select" aria-label="{'Status'|adminT}">
-			<option value="-1"{if $activeFilter == -1} selected{/if}>{'Status'|adminT}: {'All'|adminT}</option>
-			<option value="1"{if $activeFilter == 1} selected{/if}>{'Status'|adminT}: {'Active'|adminT}</option>
-			<option value="0"{if $activeFilter == 0} selected{/if}>{'Status'|adminT}: {'Inactive'|adminT}</option>
-		</select>
-		<button type="submit" class="compact-filter-submit">{'Filter'|adminT}</button>
-		<a href="{$adminUrl}brands" class="compact-filter-clear">{'Clear'|adminT}</a>
-		<span class="compact-filter-spacer"></span>
-		<a href="{$adminUrl}brand" class="btn btn-primary compact-filter-add">{'+ New brand'|adminT}</a>
-	</form>
+<div class="admin-panel adm-entity-toolbar mb-3">
+	<a href="{$adminUrl}brand" class="btn btn-primary">{'+ New brand'|adminT}</a>
 </div>
-{include file='admin/partials/compact-filter-styles.tpl'}
 
 <div class="admin-panel p-0">
+	<form method="get" action="{$adminUrl}brands" id="admBrandsFilterForm" class="ord-quick">
+		<input type="search" name="q" value="{$brandSearch|escape}" placeholder="{'Brand'|adminT}" aria-label="{'Brand'|adminT}">
+		<select name="active" aria-label="{'Status'|adminT}">
+			<option value="-1"{if $activeFilter == -1} selected{/if}>{'Status'|adminT}</option>
+			<option value="1"{if $activeFilter == 1} selected{/if}>{'Active'|adminT}</option>
+			<option value="0"{if $activeFilter == 0} selected{/if}>{'Inactive'|adminT}</option>
+		</select>
+		<button type="submit" class="btn btn-primary">{'Filter'|adminT}</button>
+		{if $brandSearch != '' || $activeFilter != -1}
+		<a href="{$adminUrl}brands" class="btn btn-outline-secondary">{'Clear'|adminT}</a>
+		{/if}
+	</form>
 	<div class="table-responsive">
 		<table class="table table-sm align-middle mb-0">
 			<thead>

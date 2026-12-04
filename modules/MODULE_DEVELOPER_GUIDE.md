@@ -291,6 +291,8 @@ $this->hasFrontTemplate('footer')        // front şablonu var mı?
 | `product_inf` | `{$hooks.product_inf}` | Ürün başlık altı | `id_product` |
 | `order_payment` | `{$hooks.order_payment}` | Checkout | `cart` |
 | `order_confirmation` | `{$hooks.order_confirmation}` | Sipariş onay | `order` |
+| `account` | `{$hooks.account}` | Hesabım menüsü | `id_user` |
+| `order_detail` | `{$hooks.order_detail}` | Müşteri sipariş detayı | `id_order`, `order` |
 
 ### Admin display hook'lar (`{$adminHooks.*}`)
 
@@ -325,7 +327,7 @@ public function renderAdminDisplayHook(string $hook, array $context = []): ?stri
 
 ### Erteleme (deferred) hook'lar
 
-`product`, `product_tab`, `product_tab_content`, `product_inf`, `order_payment`, `order_confirmation` hook'ları sayfa yüklenirken **boş** gelir. İlgili controller `Module::refreshHook()` çağırır:
+`product`, `product_tab`, `product_tab_content`, `product_inf`, `order_payment`, `order_confirmation`, `account`, `order_detail` hook'ları sayfa yüklenirken **boş** gelir. İlgili controller `Module::refreshHook()` çağırır:
 
 ```php
 // container/front/product.php
@@ -337,6 +339,10 @@ Module::refreshHook($smarty, 'order_payment', ['cart' => $cart]);
 
 // container/front/checkout-success.php
 Module::refreshHook($smarty, 'order_confirmation', ['order' => $order]);
+
+// container/front/my-account.php
+Module::refreshHook($smarty, 'account', ['id_user' => $idUser]);
+Module::refreshHook($smarty, 'order_detail', ['id_order' => $idOrder, 'order' => $order]);
 ```
 
 Yeni bir ürün hook'u ekliyorsanız hem `Module::getDisplayHookCatalog()` hem ilgili controller'da `refreshHook` gerekir.
@@ -381,6 +387,22 @@ $html = $this->renderFrontTemplate('footer', [
 ---
 
 ## 7. Admin yapılandırma ekranı
+
+### Paket içi çeviri
+
+Mağaza ve yönetim metinlerini modülün `translations/tr.json` ve `translations/en.json` dosyalarında, anahtar ve metin çiftleri olarak gönderin. Örneğin `{"chat.open": "Sohbeti aç"}`. Aynı anahtar başka bir modül veya tema tarafından da kullanılabilir.
+
+```smarty
+{'chat.open'|moduleT:'ornek-modul'|escape}
+```
+
+PHP'de modül sınıfı içinde `$this->trans('chat.open')`, diğer yerlerde `PackageTranslation::module('ornek-modul', 'chat.open')` kullanılabilir. JS'e değer gönderirken HTML bağlamı için `escape`, script bağlamı için `js` değiştiricisini kullanın.
+
+Temalar sözlüklerini `templates/{tema}/translations/` altında taşır. Aktif temada `{'shop.welcome'|themeT|escape}`, belirli bir tema için `{'shop.welcome'|themeT:'flora'|escape}` kullanılır. PHP karşılığı `PackageTranslation::theme('shop.welcome', 'flora')` çağrısıdır.
+
+Çeviri önce seçili dildeki mağaza düzenlemesinden, sonra seçili dildeki paket sözlüğünden okunur. Bölgesel dilde sonuç yoksa ana dile, ardından İngilizceye dönülür. Anahtar hiçbir sözlükte yoksa anahtar gösterilir. Yönetim ekranı yönetim dilini, mağaza mağaza dilini kullanır.
+
+Mağaza sahibi **Çeviriler → Tema ve modüller** üzerinden paket metinlerini düzenleyebilir. Değerler veritabanında tutulur ve paketin `translations/` dosyalarını değiştirmez. Bir alanı boş kaydetmek paket çevirisine döner. Standart `translate` ve `adminT` kullanımları genel sözlükleri okumaya devam eder.
 
 ### Akış
 
@@ -1668,3 +1690,12 @@ FShop Modül Geliştirme Kuralları
 - Tema dosyalarını değiştirme.
 - Core dosyalarını değiştirme.
 - Modül kendi klasörü içerisinde çalışmalıdır.
+
+## Pazaryeri sağlayıcısı
+
+Yeni bir pazaryeri modülü `MarketplaceProvider` arayüzünü uygulayabilir veya varsayılan davranışlar için `core/MarketplaceSettingsModule.php` dosyasındaki `MarketplaceSettingsModule` sınıfını genişletebilir. Modül adını platform anahtarı olarak kullanın ve `integration.category` değerini `marketplace` yapın. API istemcisi, eşleme, senkronizasyon ve şablonlar modülün dizininde kalır.
+
+- `isMarketplaceConfigured()` ve `syncMarketplaceOrders()` metotlarını sağlayın. Siparişleri `MarketplaceTables::upsertOrder($this->name, $row)` ile kaydedin ve sonuçta `ok`, `message` ve `count` döndürün.
+- Soru desteği varsa `supportsMarketplaceQuestions()`, `syncMarketplaceQuestions()` ve `answerMarketplaceQuestion()` metotlarını sağlayın. Soruları `MarketplaceTables::upsertQuestion($this->name, $row)` ile kaydedin.
+- Modüle özel tabloları `install.sql` içinde tanımlayın. `MarketplaceSettingsModule::install()` bu dosyayı ve ortak pazaryeri şemasını çalıştırır.
+- Sipariş ve soru cron adreslerinde `platform` değerini modül adı olarak verin. Etkin modüller `modules` tablosundan keşfedilir. Modül kaldırıldığında Entegrasyonlar kartı ve pazaryeri filtreleri kaldırılır. Ortak sipariş ve soru geçmişi saklanır.

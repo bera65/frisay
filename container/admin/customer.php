@@ -20,13 +20,13 @@
 			$flash = adminT('Invalid request');
 			$flashType = 'danger';
 		} elseif (!(int) ($customer['active'] ?? 0)) {
-			$flash = 'Pasif müşteri hesabında oturum açılamaz.';
+			$flash = adminT('Cannot sign in as an inactive customer.');
 			$flashType = 'danger';
 		} elseif (Customer::startAdminImpersonation($idUser)) {
 			header('Location: ' . rtrim((string) $domain, '/') . '/');
 			exit;
 		} else {
-			$flash = 'Müşteri hesabı açılamadı.';
+			$flash = adminT('Customer sign-in could not be started.');
 			$flashType = 'danger';
 		}
 	}
@@ -74,6 +74,25 @@
 		}
 	}
 
+	if (Tools::isSubmit('deleteCustomerAccount')) {
+		$postToken = (string) Tools::getValue('token');
+
+		if (!hash_equals((string) $adminToken, $postToken)) {
+			$flash = adminT('Invalid request');
+			$flashType = 'danger';
+		} else {
+			$result = Customer::deleteAccount($idUser);
+
+			if (!empty($result['success'])) {
+				header('Location: ' . Admin::url('customers') . '?deleted=1');
+				exit;
+			}
+
+			$flash = (string) ($result['message'] ?? '');
+			$flashType = 'danger';
+		}
+	}
+
 	if (Tools::isSubmit('saveCustomerPassword')) {
 		$postToken = (string) Tools::getValue('token');
 
@@ -86,6 +105,40 @@
 				(string) Tools::getValue('password'),
 				(string) Tools::getValue('password2')
 			);
+			$flash = $result['message'];
+			$flashType = !empty($result['success']) ? 'success' : 'danger';
+		}
+	}
+
+	Address::ensureSchema();
+
+	if (Tools::isSubmit('saveCustomerAddress') || Tools::isSubmit('deleteCustomerAddress') || Tools::isSubmit('setDefaultCustomerAddress')) {
+		$postToken = (string) Tools::getValue('token');
+
+		if (!hash_equals((string) $adminToken, $postToken)) {
+			$flash = adminT('Invalid request');
+			$flashType = 'danger';
+		} elseif (Tools::isSubmit('deleteCustomerAddress')) {
+			$result = Address::delete((int) Tools::getValue('id_address'), $idUser);
+			$flash = $result['message'];
+			$flashType = !empty($result['success']) ? 'success' : 'danger';
+		} elseif (Tools::isSubmit('setDefaultCustomerAddress')) {
+			$result = Address::setDefault((int) Tools::getValue('id_address'), $idUser);
+			$flash = $result['message'];
+			$flashType = !empty($result['success']) ? 'success' : 'danger';
+		} else {
+			$result = Address::save($idUser, [
+				'label' => (string) Tools::getValue('label'),
+				'full_name' => (string) Tools::getValue('full_name'),
+				'phone' => (string) Tools::getValue('phone'),
+				'city' => (string) Tools::getValue('city'),
+				'district' => (string) Tools::getValue('district'),
+				'address_text' => (string) Tools::getValue('address_text'),
+				'company_name' => (string) Tools::getValue('company_name'),
+				'tax_office' => (string) Tools::getValue('tax_office'),
+				'tax_number' => (string) Tools::getValue('tax_number'),
+				'is_default' => Tools::getValue('is_default') ? 1 : 0,
+			], (int) Tools::getValue('id_address'));
 			$flash = $result['message'];
 			$flashType = !empty($result['success']) ? 'success' : 'danger';
 		}
@@ -139,6 +192,7 @@
 		'customerHasPhone' => trim((string) ($customer['phone'] ?? '')) !== '',
 		'customerHasEmail' => trim((string) ($customer['email'] ?? '')) !== '' && filter_var((string) $customer['email'], FILTER_VALIDATE_EMAIL),
 		'contactRedirectUrl' => $contactRedirectUrl,
+		'customerAddresses' => Address::getListForUser($idUser),
 	]);
 
 	AdminPage::add('customer', $customer['user_full_name']);

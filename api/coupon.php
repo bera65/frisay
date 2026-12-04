@@ -47,6 +47,15 @@ switch ($action) {
 		echo json_encode(array_merge(['success' => true], Coupon::getCheckoutSummary($subtotal, $cart)));
 		break;
 
+	case 'set_destination_city':
+		if (!class_exists('Cargo')) {
+			require_once dirname(__DIR__) . '/core/Cargo.php';
+		}
+
+		Cargo::setDestinationCity((string) Tools::getValue('city'));
+		echo json_encode(array_merge(['success' => true], Coupon::getCheckoutSummary($subtotal, $cart)));
+		break;
+
 	case 'set_payment':
 		$method = (string) Tools::getValue('payment_method');
 

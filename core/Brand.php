@@ -12,6 +12,14 @@ class Brand
 
 		self::$schemaReady = true;
 
+		$dateUpd = DB::execute("SHOW COLUMNS FROM `brands` LIKE 'date_upd'");
+		if (empty($dateUpd)) {
+			DB::execute(
+				"ALTER TABLE `brands` ADD COLUMN `date_upd` datetime NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER `active`"
+			);
+			DB::execute('UPDATE `brands` SET `date_upd` = NULL');
+		}
+
 		$metaTitle = DB::execute("SHOW COLUMNS FROM `brands` LIKE 'meta_title'");
 
 		if (empty($metaTitle)) {
@@ -66,10 +74,14 @@ class Brand
 	{
 		global $domain;
 
+		if (class_exists('Seo', true)) {
+			return Seo::brandUrl($brand);
+		}
+
 		return $domain . 'marka/' . $brand['brand_link'];
 	}
 
-	public static function getAdminList(int $activeFilter = -1, int $limit = 50, int $offset = 0, string $orderBy = 'brand_name ASC'): array
+	public static function getAdminList(int $activeFilter = -1, int $limit = 50, int $offset = 0, string $orderBy = 'brand_name ASC', string $search = ''): array
 	{
 		$sql = 'SELECT * FROM brands WHERE 1=1';
 		$params = [];
@@ -77,6 +89,15 @@ class Brand
 		if ($activeFilter >= 0) {
 			$sql .= ' AND active = ?';
 			$params[] = $activeFilter;
+		}
+
+		$search = trim($search);
+
+		if ($search !== '') {
+			$sql .= ' AND (brand_name LIKE ? OR brand_link LIKE ?)';
+			$like = '%' . $search . '%';
+			$params[] = $like;
+			$params[] = $like;
 		}
 
 		$orderBy = trim($orderBy) !== '' ? $orderBy : 'brand_name ASC';

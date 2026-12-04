@@ -44,9 +44,9 @@
 					<label for="mp_q_platform">Pazaryeri</label>
 					<select id="mp_q_platform" name="marketplace_platform" class="form-select form-select-sm">
 						<option value="all"{if $marketplaceQuestionPlatform == 'all'} selected{/if}>Tümü</option>
-						<option value="trendyol"{if $marketplaceQuestionPlatform == 'trendyol'} selected{/if}>Trendyol</option>
-						<option value="hepsiburada"{if $marketplaceQuestionPlatform == 'hepsiburada'} selected{/if}>Hepsiburada</option>
-						<option value="n11"{if $marketplaceQuestionPlatform == 'n11'} selected{/if}>N11</option>
+						{foreach $marketplaceQuestionPlatforms as $key => $label}
+							<option value="{$key|escape}"{if $marketplaceQuestionPlatform == $key} selected{/if}>{$label|escape}</option>
+						{/foreach}
 					</select>
 				</div>
 				<div class="col-md-4 mb-3">
@@ -98,6 +98,7 @@
 				<form method="post" action="{$questionsUrl|escape}">
 					<input type="hidden" name="{$q.answer_action|escape}" value="1">
 					<input type="hidden" name="token" value="{$adminToken}">
+					<input type="hidden" name="marketplace_platform" value="{$q.platform|escape}">
 					<input type="hidden" name="question_id" value="{$q.question_id|escape}">
 					<textarea name="answer_text" class="form-control form-control-sm mb-2" rows="2" placeholder="Cevabınız…" required></textarea>
 					<button type="submit" class="btn btn-sm btn-primary">Cevapla</button>

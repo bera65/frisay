@@ -1,0 +1,11 @@
+{
+  "chat.dialog": "WhatsApp chat",
+  "chat.close": "Close",
+  "chat.placeholder": "Write a message…",
+  "chat.send": "Send",
+  "chat.open_whatsapp": "Send in WhatsApp",
+  "chat.launch": "Message us on WhatsApp",
+  "chat.support": "Support",
+  "chat.online": "Online",
+  "chat.offline": "Outside business hours"
+}

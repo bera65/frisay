@@ -24,21 +24,21 @@
 		<div class="customer-profile__avatar">{$customerInitials|escape}</div>
 		<div class="customer-profile__identity">
 			<h1>{$customer.user_full_name|escape}</h1>
-			<p>Müşteri #{$customer.id_user} · {$customer.email|default:'E-posta yok'|escape} · {$customer.phone|default:'Telefon yok'|escape}</p>
+			<p>{'Customer'|adminT} #{$customer.id_user} · {if $customer.email}{$customer.email|escape}{else}{'No email'|adminT}{/if} · {if $customer.phone}{$customer.phone|escape}{else}{'No phone'|adminT}{/if}</p>
 		</div>
 		<div class="customer-profile__actions">
-			<a class="btn btn-dark" href="{$adminUrl}order-create?customer_id={$customer.id_user}">Bu müşteriye sipariş girişi yap</a>
+			<a class="btn btn-primary" href="{$adminUrl}order-create?customer_id={$customer.id_user}">{'Create order for this customer'|adminT}</a>
 			<form method="post" action="{$adminUrl}customer?id={$customer.id_user}" target="_blank">
 				<input type="hidden" name="impersonateCustomer" value="1"><input type="hidden" name="token" value="{$adminToken}">
-				<button class="btn btn-outline-dark" type="submit">Müşteri olarak giriş yap</button>
+				<button class="btn btn-secondary" type="submit">{'Sign in as customer'|adminT}</button>
 			</form>
-			<button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#customerContactModal">Müşteriyle iletişim</button>
+			<button type="button" class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#customerContactModal">{'Contact customer'|adminT}</button>
 		</div>
 	</div>
 	<div class="customer-profile__stats">
-		<div class="customer-profile__stat"><small>Sipariş sayısı</small><strong>{$customerOrderCount|default:0}</strong></div>
-		<div class="customer-profile__stat"><small>Tamamlanan sipariş tutarı</small><strong>{$customerOrdersTotalFormatted|default:'₺0,00'|escape}</strong></div>
-		<div class="customer-profile__stat"><small>Son sipariş</small><strong>{$customerLastOrderDate|default:'Henüz sipariş yok'|escape}</strong></div>
+		<div class="customer-profile__stat"><small>{'Order count'|adminT}</small><strong>{$customerOrderCount|default:0}</strong></div>
+		<div class="customer-profile__stat"><small>{'Completed order total'|adminT}</small><strong>{$customerOrdersTotalFormatted|default:'₺0,00'|escape}</strong></div>
+		<div class="customer-profile__stat"><small>{'Last order'|adminT}</small><strong>{if $customerLastOrderDate}{$customerLastOrderDate|escape}{else}{'No orders yet'|adminT}{/if}</strong></div>
 	</div>
 </section>
 <div class="row g-4">
@@ -110,9 +110,76 @@
 				{if $customer.active}{'Deactivate account'|adminT}{else}{'Activate account'|adminT}{/if}
 			</button>
 		</form>
+
+		<form method="post" class="customer-detail-card" action="{$adminUrl}customer?id={$customer.id_user}" onsubmit="return confirm('{'Delete this customer account? The login is removed. Orders stay in the store.'|adminT|escape:'javascript'}');">
+			<input type="hidden" name="deleteCustomerAccount" value="1">
+			<input type="hidden" name="token" value="{$adminToken|escape}">
+			<h2 class="h6 mb-3">{'Delete account'|adminT}</h2>
+			<p class="text-muted small mb-3">{'Delete this customer account? The login is removed. Orders stay in the store.'|adminT}</p>
+			<button type="submit" class="btn btn-sm btn-danger">{'Delete account'|adminT}</button>
+		</form>
 	</div>
 
 	<div class="col-lg-8">
+		<div class="customer-detail-card" id="customerAddresses">
+			<div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+				<h2 class="h6 mb-0">{'Addresses'|adminT}</h2>
+				<button type="button" class="btn btn-dark btn-sm" data-bs-toggle="modal" data-bs-target="#customerAddressModal" data-address-mode="add">{'Add address'|adminT}</button>
+			</div>
+			{if $customerAddresses|@count}
+			<div class="d-flex flex-column gap-2">
+				{foreach $customerAddresses as $addr}
+				<div class="border rounded p-3">
+					<div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+						<div>
+							<strong>{if $addr.label}{$addr.label|escape}{else}{'Address'|adminT}{/if}</strong>
+							{if $addr.is_default}<span class="badge bg-dark ms-1">{'Default'|adminT}</span>{/if}
+							<p class="mb-0 mt-1">{$addr.full_name|escape} · {$addr.phone|escape}</p>
+							<p class="mb-0 text-muted small">{$addr.city|escape} / {$addr.district|escape} — {$addr.address_text|escape}</p>
+							{if $addr.company_name || $addr.tax_number}
+							<p class="mb-0 text-muted small">
+								{if $addr.company_name}{'Company name'|adminT}: {$addr.company_name|escape}{/if}
+								{if $addr.tax_office}{if $addr.company_name} · {/if}{'Tax office'|adminT}: {$addr.tax_office|escape}{/if}
+								{if $addr.tax_number}{if $addr.company_name || $addr.tax_office} · {/if}{'Tax number'|adminT}: {$addr.tax_number|escape}{/if}
+							</p>
+							{/if}
+						</div>
+						<div class="d-flex gap-1 flex-wrap">
+							{if !$addr.is_default}
+							<form method="post" action="{$adminUrl}customer?id={$customer.id_user}">
+								<input type="hidden" name="setDefaultCustomerAddress" value="1">
+								<input type="hidden" name="token" value="{$adminToken|escape}">
+								<input type="hidden" name="id_address" value="{$addr.id_address}">
+								<button type="submit" class="btn btn-sm btn-outline-secondary">{'Default'|adminT}</button>
+							</form>
+							{/if}
+							<button type="button" class="btn btn-sm btn-outline-dark" data-bs-toggle="modal" data-bs-target="#customerAddressModal" data-address-mode="edit"
+								data-id="{$addr.id_address}"
+								data-label="{$addr.label|escape}"
+								data-full-name="{$addr.full_name|escape}"
+								data-phone="{$addr.phone|escape}"
+								data-city="{$addr.city|escape}"
+								data-district="{$addr.district|escape}"
+								data-address-text="{$addr.address_text|escape}"
+								data-company-name="{$addr.company_name|escape}"
+								data-tax-office="{$addr.tax_office|escape}"
+								data-tax-number="{$addr.tax_number|escape}"
+								data-is-default="{$addr.is_default}">{'Edit'|adminT}</button>
+							<form method="post" action="{$adminUrl}customer?id={$customer.id_user}" onsubmit="return confirm('{'Delete this address?'|adminT|escape:'javascript'}');">
+								<input type="hidden" name="deleteCustomerAddress" value="1">
+								<input type="hidden" name="token" value="{$adminToken|escape}">
+								<input type="hidden" name="id_address" value="{$addr.id_address}">
+								<button type="submit" class="btn btn-sm btn-outline-danger">{'Delete'|adminT}</button>
+							</form>
+						</div>
+					</div>
+				</div>
+				{/foreach}
+			</div>
+			{else}
+			<p class="text-muted mb-0">{'No saved addresses'|adminT}</p>
+			{/if}
+		</div>
 		<div class="customer-detail-card">
 			<h2 class="h6 mb-3">{'Order history'|adminT}</h2>
 			{if $customer.orders|@count}
@@ -143,6 +210,72 @@
 			{else}
 			<p class="text-muted mb-0">{'No orders yet.'|adminT}</p>
 			{/if}
+		</div>
+	</div>
+</div>
+
+<div class="modal fade" id="customerAddressModal" tabindex="-1" aria-labelledby="customerAddressModalLabel" aria-hidden="true">
+	<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+		<div class="modal-content">
+			<form method="post" action="{$adminUrl}customer?id={$customer.id_user}" id="customerAddressForm">
+				<input type="hidden" name="saveCustomerAddress" value="1">
+				<input type="hidden" name="token" value="{$adminToken|escape}">
+				<input type="hidden" name="id_address" id="customerAddressId" value="0">
+				<div class="modal-header">
+					<h5 class="modal-title" id="customerAddressModalLabel">{'Add address'|adminT}</h5>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{'Close'|adminT}"></button>
+				</div>
+				<div class="modal-body">
+					<div class="row g-3">
+						<div class="col-md-6">
+							<label class="form-label" for="customerAddressLabel">{'Address title'|adminT}</label>
+							<input type="text" class="form-control" id="customerAddressLabel" name="label" maxlength="64">
+						</div>
+						<div class="col-md-6">
+							<label class="form-label" for="customerAddressName">{'Full name'|adminT}</label>
+							<input type="text" class="form-control" id="customerAddressName" name="full_name" required value="{$customer.user_full_name|escape}">
+						</div>
+						<div class="col-md-6">
+							<label class="form-label" for="customerAddressPhone">{'Phone'|adminT}</label>
+							<input type="text" class="form-control" id="customerAddressPhone" name="phone" required value="{$customer.phone|escape}">
+						</div>
+						<div class="col-md-3">
+							<label class="form-label" for="customerAddressCity">{'City'|adminT}</label>
+							<input type="text" class="form-control" id="customerAddressCity" name="city" required>
+						</div>
+						<div class="col-md-3">
+							<label class="form-label" for="customerAddressDistrict">{'District'|adminT}</label>
+							<input type="text" class="form-control" id="customerAddressDistrict" name="district" required>
+						</div>
+						<div class="col-12">
+							<label class="form-label" for="customerAddressText">{'Street address'|adminT}</label>
+							<textarea class="form-control" id="customerAddressText" name="address_text" rows="3" required></textarea>
+						</div>
+						<div class="col-12">
+							<label class="form-label" for="customerAddressCompany">{'Company name'|adminT}</label>
+							<input type="text" class="form-control" id="customerAddressCompany" name="company_name">
+						</div>
+						<div class="col-md-6">
+							<label class="form-label" for="customerAddressTaxOffice">{'Tax office'|adminT}</label>
+							<input type="text" class="form-control" id="customerAddressTaxOffice" name="tax_office">
+						</div>
+						<div class="col-md-6">
+							<label class="form-label" for="customerAddressTaxNumber">{'Tax number'|adminT}</label>
+							<input type="text" class="form-control" id="customerAddressTaxNumber" name="tax_number" maxlength="20" inputmode="numeric">
+						</div>
+						<div class="col-12">
+							<div class="form-check">
+								<input class="form-check-input" type="checkbox" name="is_default" id="customerAddressDefault" value="1">
+								<label class="form-check-label" for="customerAddressDefault">{'Save as default address'|adminT}</label>
+							</div>
+						</div>
+					</div>
+				</div>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">{'Cancel'|adminT}</button>
+					<button type="submit" class="btn btn-dark btn-sm">{'Save'|adminT}</button>
+				</div>
+			</form>
 		</div>
 	</div>
 </div>
@@ -200,6 +333,47 @@
 	</div>
 </div>
 
+<script>
+(function () {
+	var modal = document.getElementById('customerAddressModal');
+	if (!modal) {
+		return;
+	}
+	var titleAdd = {'Add address'|adminT|@json_encode nofilter};
+	var titleEdit = {'Edit address'|adminT|@json_encode nofilter};
+	var defaultName = {$customer.user_full_name|@json_encode nofilter};
+	var defaultPhone = {$customer.phone|@json_encode nofilter};
+	modal.addEventListener('show.bs.modal', function (event) {
+		var trigger = event.relatedTarget;
+		var edit = trigger && trigger.getAttribute('data-address-mode') === 'edit';
+		var title = document.getElementById('customerAddressModalLabel');
+		if (title) {
+			title.textContent = edit ? titleEdit : titleAdd;
+		}
+		function field(id, attr, fallback) {
+			var input = document.getElementById(id);
+			if (!input) {
+				return;
+			}
+			input.value = edit ? (trigger.getAttribute(attr) || '') : (fallback || '');
+		}
+		document.getElementById('customerAddressId').value = edit ? (trigger.getAttribute('data-id') || '0') : '0';
+		field('customerAddressLabel', 'data-label', '');
+		field('customerAddressName', 'data-full-name', defaultName);
+		field('customerAddressPhone', 'data-phone', defaultPhone);
+		field('customerAddressCity', 'data-city', '');
+		field('customerAddressDistrict', 'data-district', '');
+		field('customerAddressText', 'data-address-text', '');
+		field('customerAddressCompany', 'data-company-name', '');
+		field('customerAddressTaxOffice', 'data-tax-office', '');
+		field('customerAddressTaxNumber', 'data-tax-number', '');
+		var checkbox = document.getElementById('customerAddressDefault');
+		if (checkbox) {
+			checkbox.checked = edit && trigger.getAttribute('data-is-default') === '1';
+		}
+	});
+})();
+</script>
 {if $contactRedirectUrl}
 <script>
 (function () {

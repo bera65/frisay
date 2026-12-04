@@ -202,6 +202,9 @@ class Theme
 			return $themes;
 		}
 
+		$activeTheme = Settings::get('THEME') ?: 'default';
+		$demoMode = class_exists('Admin', false) && Admin::isDemoMode();
+
 		foreach (scandir($dir) ?: [] as $entry) {
 			if ($entry === '.' || $entry === '..' || $entry === 'admin' || $entry === 'admin1') {
 				continue;
@@ -224,6 +227,7 @@ class Theme
 				'has_schema' => $meta['has_schema'],
 				'screenshot' => self::getScreenshotUrl($entry),
 				'preview_url' => self::getScreenshotUrl($entry),
+				'deletable' => !$demoMode && $entry !== $activeTheme && !in_array($entry, ['admin', 'default', 'blue', 'restoran', 'shared'], true),
 			];
 		}
 
@@ -645,6 +649,20 @@ class Theme
 	/** @param array<string, string> $options */
 	private static function writeCustomCss(string $theme, array $options): void
 	{
+		$defs = self::getOptionDefinitions($theme);
+		$managesLayout = false;
+
+		foreach (['font', 'container_width', 'border_radius', 'dark_mode'] as $layoutKey) {
+			if (isset($defs[$layoutKey])) {
+				$managesLayout = true;
+				break;
+			}
+		}
+
+		if (!$managesLayout) {
+			return;
+		}
+
 		$path = self::customCssPath($theme);
 		$dir = dirname($path);
 
@@ -752,7 +770,7 @@ class Theme
 
 	public static function isValidName(string $theme): bool
 	{
-		return (bool) preg_match('/^[a-z0-9_-]+$/', $theme)
+		return $theme !== 'shared' && (bool) preg_match('/^[a-z0-9_-]+$/', $theme)
 			&& is_dir(self::templatesPath() . '/' . $theme);
 	}
 
@@ -828,6 +846,10 @@ class Theme
 
 		$schema = self::loadSchema($theme);
 
+		if (is_array($schema) && !empty($schema['colors_locked'])) {
+			return [];
+		}
+
 		if (is_array($schema['colors'] ?? null) && $schema['colors'] !== []) {
 			$defs = [];
 
@@ -894,6 +916,11 @@ class Theme
 		}
 
 		$defs = self::getColorDefinitions($theme);
+
+		if ($defs === []) {
+			return ['success' => true, 'message' => 'Tema renkleri sabit'];
+		}
+
 		$current = self::getColors($theme);
 		$normalized = [];
 
@@ -1585,13 +1612,20 @@ class Theme
 
 	public static function deleteTheme(string $theme): array
 	{
+		if (class_exists('Admin', false) && Admin::isDemoMode()) {
+			return [
+				'success' => false,
+				'message' => function_exists('adminT') ? adminT('Demo mode: deleting themes is not allowed') : 'Demo modunda tema silmeye izin verilmiyor',
+			];
+		}
+
 		$theme = self::sanitizeName($theme);
 
 		if (!self::isValidName($theme)) {
 			return ['success' => false, 'message' => 'Geçersiz tema'];
 		}
 
-		if (in_array($theme, ['admin', 'default', 'blue', 'restoran'], true)) {
+		if (in_array($theme, ['admin', 'default', 'blue', 'restoran', 'shared'], true)) {
 			return ['success' => false, 'message' => 'Sistem teması silinemez'];
 		}
 

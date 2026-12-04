@@ -18,8 +18,10 @@
 		}
 	}
 	$activeFilter = Tools::getIsset('active') ? (int) Tools::getValue('active') : -1;
+	$brandSearch = trim((string) Tools::getValue('q'));
 	$queryParams = array_filter([
 		'active' => $activeFilter >= 0 ? $activeFilter : null,
+		'q' => $brandSearch !== '' ? $brandSearch : null,
 	], static fn($v) => $v !== null && $v !== '');
 
 	$sortState = Pagination::adminColumnSort(
@@ -34,11 +36,12 @@
 		$queryParams
 	);
 
-	$brands = Brand::getAdminList($activeFilter, 500, 0, $sortState['order_by']);
+	$brands = Brand::getAdminList($activeFilter, 500, 0, $sortState['order_by'], $brandSearch);
 
 	$smarty->assign([
 		'brands' 		=> $brands,
 		'activeFilter' 	=> $activeFilter,
+		'brandSearch' 	=> $brandSearch,
 		'sortLinks' 	=> $sortState['links'],
 		'listSort' 		=> $sortState['sort'],
 		'listDir' 		=> $sortState['dir'],

@@ -13,6 +13,8 @@
 		return;
 	}
 
+	Seo::redirectIfNotCanonical((string) ($cmsPage['url'] ?? ''));
+
 	$pageTitle = trim((string) ($cmsPage['meta_title'] ?? ''));
 	if ($pageTitle === '') {
 		$pageTitle = $cmsPage['title'];
@@ -21,6 +23,10 @@
 	$pageDesc = trim((string) ($cmsPage['meta_description'] ?? ''));
 	if ($pageDesc === '') {
 		$pageDesc = $cmsPage['summary'] ?: $cmsPage['desc'];
+	}
+
+	if ((string) ($cmsPage['slug'] ?? '') === 'mesafeli-satis') {
+		$cmsPage['content'] = DistanceContract::render(null);
 	}
 
 	$smarty->assign([
