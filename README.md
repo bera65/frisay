@@ -8,7 +8,7 @@
 
 FriSay runs on plain PHP, MySQL, Apache, and Smarty. You own your data, extend the shop with modules, and customize the storefront with themes — no Node build step, no vendor lock-in, and **AI-agent friendly architecture**.
 
-🔗 **Website:** [frisay.com](https://frisay.com/) · **Developer Docs:** [https://frisay.com](https://frisay.com) · **Forum:** [https://frisay.com](https://frisay.com)
+🔗 **Website:** [frisay.com](https://frisay.com/) · **Developer Docs:** [https://frisay.com/developer](https://frisay.com/developer) · **Forum:** [https://frisay.com/forum](https://frisay.com/forum)
 
 ---
 
