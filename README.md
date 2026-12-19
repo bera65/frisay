@@ -67,8 +67,19 @@ Full instructions: **[install/README.md](install/README.md)**
 
 ---
 
-## License
+## FriSay Şeffaflık, Veri Özgürlüğü ve Süreklilik Taahhüdü
+FriSay, e-ticaret girişimcilerinin ve kurumsal işletmelerin hiçbir yazılıma veya firmaya bağımlı kalmadan özgürce büyüyebilmesi amacıyla geliştirilmiştir. Altyapımızı tercih eden tüm mağaza sahiplerine ve geliştiricilere aşağıdaki temel ilkeleri açıkça taahhüt ederiz:
 
-Open source — see the repository for license terms.
+## 1. Sıfır Dış Bağımlılık ve Kesintisiz Çalışma Garantisi
+FriSay açık kaynak kodludur ve mağazanızın çalışması için frisay.com sunucularına sürekli lisans doğrulaması yapmaz. Gelecekte sunucularımız kapansa veya projeye erişim kesilse dahi, mevcut kurulumunuz, admin paneliniz, ödeme ve pazaryeri entegrasyonlarınız kendi sunucunuzda ömür boyu kesintisiz çalışmaya devam eder.
+
+## 2. %100 Veri ve Kod Sahipliği
+Mağazanızdaki tüm ürün, müşteri, sipariş verileri ve kaynak kodlar tamamen size aittir. FriSay yönetim panelinde yer alan Tek Tıkla Veri Dışa Aktarma araçlarıyla tüm verilerinizi dilediğiniz an standart formatlarda alabilir, sisteminizi dilediğiniz zaman farklı bir sunucuya veya altyapıya taşıyabilirsiniz.
+
+## 3. Çekirdek Yazılımda Ücretsiz ve Açık Kaynak Sözü
+FriSay’in temel e-ticaret çekirdeği her zaman açık kaynaklı ve ücretsiz kalacaktır. Ticari sürdürülebilirliğimiz; çekirdek yazılımı kısıtlayarak değil, opsiyonel gelişmiş modüller, temalar ve isteğe bağlı kurumsal teknik destek hizmetleri sunan Marketplace ekosistemimiz üzerinden sağlanmaktadır.
+
+## 4. Şeffaf Hata Yönetimi ve Açık Dokümantasyon
+Yazılımımızdaki tüm güncellemeler, bilinen hatalar ve çözüm süreçleri FriSay Topluluk Forumu ve GitHub üzerinden herkese açık şekilde yürütülür. Geliştiricilerin sisteme bağımsız olarak müdahale edebilmesi için kapsamlı Geliştirici ve REST API Dokümantasyonu her zaman güncel tutulur.
 
 **FriSay** · [frisay.com](https://frisay.com/)
